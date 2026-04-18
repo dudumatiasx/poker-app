@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Player } from '../types';
 import { brl } from '../utils/format';
+import { PlayerAvatar } from './PlayerAvatar';
 
 type Props = {
   player: Player | null;
@@ -41,6 +42,9 @@ export function EliminationOverlay({ player, lossAmount, onDone }: Props) {
       <div className={`relative mx-4 w-full max-w-3xl overflow-hidden rounded-[2rem] border border-red-500/40 bg-gradient-to-br from-red-950 via-neutral-950 to-black px-8 py-10 text-center shadow-2xl ${visible ? 'elimination-pop' : ''}`}>
         <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-transparent via-red-500 to-transparent" />
         <div className="text-sm font-semibold uppercase tracking-[0.5em] text-red-400">Eliminacao</div>
+        <div className="mt-5 flex justify-center">
+          <PlayerAvatar name={player.name} sizeClassName="h-24 w-24 md:h-28 md:w-28" textClassName="text-2xl" />
+        </div>
         <div className="mt-5 text-6xl font-black uppercase tracking-[-0.05em] text-red-500 md:text-8xl">
           Se fodeu
         </div>

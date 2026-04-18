@@ -21,6 +21,11 @@ type Segment = {
 export function PrizePool({
   prizePool, buyInTotal, rebuy25Total, rebuy50Total, addonTotal, avgInvestment, playerCount,
 }: Props) {
+  const payouts = [
+    { place: '1º', pct: 0.5, value: prizePool * 0.5 },
+    { place: '2º', pct: 0.3, value: prizePool * 0.3 },
+    { place: '3º', pct: 0.2, value: prizePool * 0.2 },
+  ];
   const segments: Segment[] = [
     { label: 'Buy-ins',      value: buyInTotal,   color: 'bg-gold-500',    text: 'text-gold-300',    dot: 'bg-gold-400' },
     { label: 'Rebuys R$25',  value: rebuy25Total, color: 'bg-blue-500',    text: 'text-blue-300',    dot: 'bg-blue-400' },
@@ -101,6 +106,30 @@ export function PrizePool({
                 </div>
               );
             })}
+          </div>
+        </div>
+
+        <div className="mt-6">
+          <div className="label mb-3">Premiação Top 3</div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            {payouts.map((payout, index) => (
+              <div
+                key={payout.place}
+                className={`rounded-xl border px-4 py-3 ${
+                  index === 0
+                    ? 'border-gold-700/60 bg-gold-500/10'
+                    : 'border-neutral-800 bg-neutral-900/60'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <div className="text-sm font-semibold text-neutral-200">{payout.place} lugar</div>
+                  <div className="text-xs uppercase tracking-wider text-neutral-500">{Math.round(payout.pct * 100)}%</div>
+                </div>
+                <div className={`mt-2 text-2xl font-bold ${index === 0 ? 'text-gold-300' : 'text-neutral-100'}`}>
+                  {brl(payout.value)}
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       </div>

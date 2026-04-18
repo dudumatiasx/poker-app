@@ -11,7 +11,7 @@ import { LevelChangeOverlay } from './components/LevelChangeOverlay';
 import { EliminationOverlay } from './components/EliminationOverlay';
 import type { BlindLevel, Player } from './types';
 import { useTournament } from './hooks/useTournament';
-import { playEliminationBeep, playLevelEndBeep } from './utils/sound';
+import { playCountdownBeep, playEliminationBeep, playLevelEndBeep, speakLevelAnnouncement } from './utils/sound';
 import { brl } from './utils/format';
 
 export default function App() {
@@ -23,12 +23,16 @@ export default function App() {
   const [controlsOpen, setControlsOpen] = useState(false);
   const prevLevel = useRef(state.currentLevel);
   const prevPlayers = useRef(state.players);
+  const lastCountdownSecond = useRef<number | null>(null);
 
   useEffect(() => {
     if (prevLevel.current !== state.currentLevel) {
       prevLevel.current = state.currentLevel;
       setAnnounced(currentLevel);
-      if (soundOn) playLevelEndBeep();
+      if (soundOn) {
+        playLevelEndBeep();
+        speakLevelAnnouncement(currentLevel.label);
+      }
     }
   }, [state.currentLevel, soundOn, currentLevel]);
 
@@ -44,6 +48,20 @@ export default function App() {
     }
     prevPlayers.current = state.players;
   }, [state.players, soundOn]);
+
+  useEffect(() => {
+    const remaining = state.timer.remainingSeconds;
+
+    if (!state.timer.running || !soundOn || remaining > 10 || remaining <= 0) {
+      lastCountdownSecond.current = null;
+      return;
+    }
+
+    if (lastCountdownSecond.current === remaining) return;
+
+    lastCountdownSecond.current = remaining;
+    playCountdownBeep(remaining);
+  }, [state.timer.remainingSeconds, state.timer.running, soundOn]);
 
   const confirmReset = () => {
     const ok = window.confirm('Tem CERTEZA que deseja resetar o torneio?\n\nIsso apaga:\n- Todos os rebuys e add-ons\n- Eliminações\n- Progresso dos blinds e timer\n\nEsta ação NÃO pode ser desfeita.');
@@ -147,10 +165,16 @@ export default function App() {
           running={state.timer.running}
           prizePool={brl(totals.prizePool)}
           activeCount={totals.activeCount}
+          players={state.players}
+          playerTotal={playerTotal}
           onStart={() => dispatch({ type: 'START' })}
           onPause={() => dispatch({ type: 'PAUSE' })}
           onNext={() => dispatch({ type: 'NEXT_LEVEL' })}
           onPrev={() => dispatch({ type: 'PREV_LEVEL' })}
+          onRebuy25={(playerId) => dispatch({ type: 'ADD_REBUY25', playerId })}
+          onRebuy50={(playerId) => dispatch({ type: 'ADD_REBUY50', playerId })}
+          onAddon={(playerId) => dispatch({ type: 'ADD_ADDON', playerId })}
+          onEliminate={(playerId) => dispatch({ type: 'TOGGLE_ELIMINATED', playerId })}
           onClose={() => setFullscreen(false)}
         />
       )}

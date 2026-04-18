@@ -23,6 +23,33 @@ function tone(c: AudioContext, freq: number, start: number, dur: number, gain = 
   o.stop(end + 0.02);
 }
 
+function laughBurst(c: AudioContext, start: number, baseFreq: number, gain = 0.18) {
+  const o = c.createOscillator();
+  const g = c.createGain();
+  const filter = c.createBiquadFilter();
+
+  o.connect(filter);
+  filter.connect(g);
+  g.connect(c.destination);
+
+  o.type = 'sawtooth';
+  filter.type = 'bandpass';
+  filter.frequency.value = 900;
+  filter.Q.value = 1.2;
+
+  const end = start + 0.16;
+  o.frequency.setValueAtTime(baseFreq, start);
+  o.frequency.exponentialRampToValueAtTime(baseFreq * 1.18, start + 0.04);
+  o.frequency.exponentialRampToValueAtTime(baseFreq * 0.82, end);
+
+  g.gain.setValueAtTime(0.0001, start);
+  g.gain.exponentialRampToValueAtTime(gain, start + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, end);
+
+  o.start(start);
+  o.stop(end + 0.02);
+}
+
 /**
  * Tournament-style level-up fanfare: two attention chimes, then an ascending
  * arpeggio and a confident finishing chord. ~1.8 seconds total.
@@ -57,10 +84,46 @@ export function playEliminationBeep() {
   if (!c) return;
   const t = c.currentTime;
 
-  // A rough "wasted" style sting: falling notes with a heavy low-end tail.
-  tone(c, 392.0, t + 0.00, 0.18, 0.22, 'sawtooth');
-  tone(c, 311.13, t + 0.16, 0.2, 0.22, 'sawtooth');
-  tone(c, 233.08, t + 0.34, 0.28, 0.24, 'triangle');
-  tone(c, 155.56, t + 0.56, 0.52, 0.28, 'sine');
-  tone(c, 77.78, t + 0.56, 0.6, 0.18, 'sine');
+  // Cartoonish synthetic laugh: a few "ha" bursts and a falling tail.
+  laughBurst(c, t + 0.00, 420);
+  laughBurst(c, t + 0.12, 360);
+  laughBurst(c, t + 0.25, 395, 0.16);
+  laughBurst(c, t + 0.38, 330, 0.15);
+  tone(c, 210, t + 0.48, 0.18, 0.12, 'triangle');
+  tone(c, 170, t + 0.60, 0.24, 0.11, 'triangle');
+  tone(c, 110, t + 0.72, 0.38, 0.14, 'sine');
+}
+
+export function playCountdownBeep(second: number) {
+  const c = getCtx();
+  if (!c) return;
+  const t = c.currentTime;
+  const normalized = Math.max(1, Math.min(10, second));
+  const freq = 620 + (10 - normalized) * 45;
+  const gain = normalized <= 3 ? 0.28 : 0.18;
+
+  tone(c, freq, t, 0.11, gain, 'square');
+  if (normalized <= 3) {
+    tone(c, freq * 1.5, t + 0.04, 0.08, gain * 0.75, 'triangle');
+  }
+}
+
+export function speakLevelAnnouncement(levelLabel: string) {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+
+  const synth = window.speechSynthesis;
+  synth.cancel();
+
+  const utterance = new SpeechSynthesisUtterance(`Atenção. Novo nível alcançado. ${levelLabel}.`);
+  utterance.lang = 'pt-BR';
+  utterance.rate = 1;
+  utterance.pitch = 0.9;
+  utterance.volume = 1;
+
+  const voices = synth.getVoices();
+  const preferredVoice = voices.find(voice => voice.lang.toLowerCase().startsWith('pt-br'))
+    ?? voices.find(voice => voice.lang.toLowerCase().startsWith('pt'));
+
+  if (preferredVoice) utterance.voice = preferredVoice;
+  synth.speak(utterance);
 }

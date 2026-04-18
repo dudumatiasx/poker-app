@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Player } from '../types';
 import { brl, chips as fmtChips } from '../utils/format';
+import { PlayerAvatar } from './PlayerAvatar';
 
 type Props = {
   player: Player;
@@ -35,7 +36,8 @@ export function PlayerCard({
     <div className={`card p-4 flex flex-col gap-3 transition-opacity ${!player.active ? 'opacity-50' : ''}`}>
       {/* Top row: name + amount */}
       <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0 flex items-center gap-2">
+        <div className="min-w-0 flex items-center gap-3">
+          <PlayerAvatar name={player.name} />
           {rankBadge && (
             <span className="text-xs font-semibold text-gold-400">{rankBadge}</span>
           )}

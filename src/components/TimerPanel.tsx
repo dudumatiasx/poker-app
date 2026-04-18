@@ -21,6 +21,7 @@ export function TimerPanel({
   onStart, onPause, onReset, onNext, onPrev, compact,
 }: Props) {
   const isBreak = current.kind === 'break';
+  const isUrgent = running && remainingSeconds > 0 && remainingSeconds <= 10;
 
   return (
     <section className={`card-gold p-6 md:p-8 ${running ? 'pulse-gold' : ''}`}>
@@ -53,6 +54,11 @@ export function TimerPanel({
 
         <div className="text-center">
           <div className="label">Tempo Restante</div>
+          {isUrgent && (
+            <div className="mb-3 inline-flex items-center rounded-full border border-red-500/60 bg-red-500/15 px-4 py-1 text-sm font-black uppercase tracking-[0.35em] text-red-300 animate-pulse">
+              Urgente
+            </div>
+          )}
           <div className={`font-display tabular-nums ${compact ? 'text-[8rem]' : 'text-7xl md:text-8xl'} leading-none
             ${remainingSeconds <= 60 && running ? 'text-red-400' : isBreak ? 'text-gold-200' : 'text-white'}`}>
             {mmss(remainingSeconds)}
