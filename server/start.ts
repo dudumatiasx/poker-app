@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import sirv from 'sirv';
 import { createApi } from './api';
@@ -8,6 +9,7 @@ const app = sirv('dist', {
     if (path === '/favicon.ico') res.setHeader('Content-Type', 'image/x-icon');
   },
 });
+if (existsSync('.env')) process.loadEnvFile('.env');
 const api = createApi();
 const port = Number(process.env.PORT || 3000);
 createServer((req, res) => {

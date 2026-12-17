@@ -4,6 +4,9 @@ services:
     restart: unless-stopped
     environment:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Defina ADMIN_PASSWORD no .env}
+      OPENAI_KEY: ${OPENAI_KEY:-}
+      ELEVENLABS_KEY: ${ELEVENLABS_KEY:-}
+      ELEVENLABS_VOICE_ID: ${ELEVENLABS_VOICE_ID:-}
       SECURE_COOKIE: "1"
       TRUST_PROXY: "1"
     volumes:

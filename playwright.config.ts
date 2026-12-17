@@ -13,6 +13,13 @@ export default defineConfig({
   webServer: {
     command: 'npm run build && npm start',
     port: 3398,
-    env: { DATA_DIR: join(tmpdir(), randomUUID()), ADMIN_PASSWORD: 'testes-da-mesa', PORT: '3398' },
+    env: {
+      ELEVENLABS_KEY: '',
+      OPENAI_KEY: 'test-key',
+      OPENAI_API_KEY: '',
+      DATA_DIR: join(tmpdir(), randomUUID()),
+      ADMIN_PASSWORD: 'testes-da-mesa',
+      PORT: '3398',
+    },
   },
 });

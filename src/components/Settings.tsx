@@ -70,6 +70,7 @@ export function FinishButton({
 
 export function Settings({
   s,
+  view,
   send,
   logout,
   close,
@@ -137,6 +138,22 @@ export function Settings({
                   />
                 </label>
               ))}
+              {view.portraitAccess && (
+                <label className="row">
+                  <span>
+                    Avatares com IA
+                    <small>
+                      {view.portraitAccess.roomLeft} gerações disponíveis na sala · usa créditos da
+                      OpenAI
+                    </small>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={!s.portraitsOff}
+                    onChange={(e) => send({ type: 'setPortraits', enabled: e.target.checked })}
+                  />
+                </label>
+              )}
               <button onClick={() => setMode('edit')}>
                 Buy-in de {brl(s.buyIn)} · Valores e fichas
               </button>

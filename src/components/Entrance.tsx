@@ -153,8 +153,14 @@ export function Entrance({ view, send, sync, busy, setError }: ReturnType<typeof
                         onChange={(e) => setName(e.target.value)}
                       />
                     </label>
+                    {!transfer && view.narrator && (
+                      <small>
+                        A TV pode narrar seu apelido com a ElevenLabs. Use um nome que possa ir ao ar.
+                      </small>
+                    )}
                     {!transfer && (
                       <PhotoPicker
+                        access={view.portraitAccess}
                         value={photo}
                         onChange={setPhoto}
                         busy={reading}

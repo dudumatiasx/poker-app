@@ -1,6 +1,6 @@
 let ctx: AudioContext | null = null;
 
-function getCtx() {
+export function getCtx() {
   if (!ctx) {
     const C = (window as any).AudioContext || (window as any).webkitAudioContext;
     if (C) ctx = new C();

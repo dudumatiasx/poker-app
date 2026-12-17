@@ -14,6 +14,7 @@ export type Room = {
   queue: (Ticket & { owner: string })[];
   links: Record<string, string>;
   notices: Record<string, string>;
+  portraitUsage?: Record<string, number>;
   photos?: Record<string, string>;
 };
 
@@ -26,6 +27,7 @@ export function createRoom(): Room {
     queue: [],
     links: {},
     notices: {},
+    portraitUsage: {},
     photos: {},
     history: [],
     archives: [],
@@ -345,9 +347,16 @@ export function apply(r: Room, user: string, host: boolean, a: Command, now: num
       record('Relógio · ' + (a.minutes > 0 ? '+1' : '−1') + ' minuto');
       break;
     }
+    case 'setPortraits':
+      s.portraitsOff = !a.enabled;
+      break;
+    case 'muteReactions':
+      s.reactionsMuted = a.muted;
+      break;
     case 'clock':
       if (a.op === 'start') {
         check(!s.timer.endsAt && s.timer.remainingMs, 'Reinicie o nível para iniciar.');
+        s.startedAt ??= now;
         s.timer.endsAt = now + s.timer.remainingMs;
         record('Relógio iniciado');
       } else {
@@ -445,6 +454,7 @@ export function apply(r: Room, user: string, host: boolean, a: Command, now: num
           timer: { endsAt: null, remainingMs: a.data.timer.remainingSeconds * 1000 },
         };
       }
+      next.state.portraitsOff = s.portraitsOff;
       Object.assign(r, next, { revision: r.revision, archives: r.archives });
       record(a.type === 'new' ? 'Novo torneio' : 'Torneio importado');
       break;

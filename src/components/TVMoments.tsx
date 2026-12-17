@@ -1,126 +1,331 @@
-import { useEffect, useRef, useState } from 'react';
-import { Coins, Undo2 } from 'lucide-react';
-import type { Player, TournamentState } from '../types';
-import { mmss } from '../utils/format';
-import { playEliminationBeep } from '../utils/sound';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { ChevronRight, Crown, Mic, Music2, Radio, Undo2 } from 'lucide-react';
+import { brl, chips, mmss } from '../utils/format';
+import { total, prizeSplit, prizes, summary, blinds } from '../utils/game';
+import { moments, rebuys, valid, type Moment } from '../utils/moments';
+import { sceneNames, scenes, type Scene } from '../utils/show';
+import { playCue, type Mix } from '../utils/mixer';
 import { Avatar } from './ProfilePhoto';
-import type { GameProps } from './Common';
+import { LiveReactions } from './Reactions';
+import { Modal, type GameProps } from './Common';
+import type { Player } from '../types';
+const Casino = lazy(() => import('./Casino').catch(() => ({ default: () => <></> })));
 
-const jokes = [
-  'Promovido a comentarista oficial da mesa.',
-  'Foi de all-in e voltou de Uber.',
-  'O blefe era bom. A plateia não comprou.',
-  'Acabaram as fichas. Sobraram as desculpas.',
-  'Agora vale espiar a mão de todo mundo.',
-  'O baralho pediu um tempo na relação.',
-  'A próxima mão é pra pegar o salgadinho.',
-];
+type Props = GameProps & {
+  seconds: number;
+  sound: boolean;
+  fun: boolean;
+  settings: boolean;
+  close: () => void;
+};
+const duration: Record<Scene, number> = {
+  ko: 6800,
+  three: 5500,
+  duel: 5400,
+  champ: 7100,
+  start: 4800,
+  bubble: 5100,
+  pause: 4000,
+  back: 3800,
+  rebuy: 4200,
+  addon: 3200,
+};
+const demoPlayers: Player[] = ['Dudu', 'Rafa', 'Bia', 'Leo'].map((name, i) => ({
+  name,
+  id: String(i),
+  active: true,
+  boughtIn: true,
+  rebuys25: 0,
+  rebuys50: 0,
+  addon: false,
+}));
 
-type Moment = { id: string; out?: number; line: string };
-const rebuys = (p: Player) => p.rebuys25 + p.rebuys50;
-
-// Compare snapshots so opening the TV never replays old eliminations.
-function changes(old: TournamentState, s: TournamentState, ranking: Player[]): Moment[] {
-  const moments: Moment[] = [];
-  for (const p of s.players) {
-    const before = old.players.find((o) => o.id === p.id);
-    if (!before) continue;
-    if (before.active && !p.active) {
-      const position = ranking.indexOf(p) + 1;
-      const line =
-        position === 2
-          ? 'Bateu na trave. E a trave deu call.'
-          : position === s.percentages.length + 1 && !s.registration
-            ? 'Estourou a bolha. Trouxe o sabão?'
-            : jokes[(s.players.length - position) % jokes.length];
-      moments.push({ id: p.id, out: p.eliminatedAt, line });
-    } else if (p.active && rebuys(p) > rebuys(before)) {
-      moments.push({
-        id: p.id,
-        line: rebuys(p) === 1 ? 'Rebuy! A segunda vida chegou.' : 'Mais um rebuy! Já pode pedir música.',
-      });
-    }
-  }
-  return moments.sort((a, b) => (a.out ?? Infinity) - (b.out ?? Infinity));
+function Settings({
+  s,
+  view,
+  close,
+  send,
+  mix,
+  change,
+  preview,
+}: Props & { mix: Mix; change: (k: keyof Mix) => void; preview: (kind: Scene) => void }) {
+  return (
+    <Modal close={close} title="Som e efeitos">
+      <div className="show-settings">
+        <label>
+          <Music2 /> Música das vinhetas
+          <input type="checkbox" checked={mix.music} onChange={() => change('music')} />
+        </label>
+        <label>
+          <Mic /> Locutor e vozes das reações
+          <input type="checkbox" checked={mix.voice} onChange={() => change('voice')} />
+        </label>
+        {view.role === 'host' && (
+          <>
+            <label>
+              <Mic /> Narrar apelidos com ElevenLabs V4
+              <input
+                type="checkbox"
+                disabled={!view.narrator || !mix.voice}
+                checked={!!view.narrator && mix.personal}
+                onChange={() => change('personal')}
+              />
+            </label>
+            <p>
+              {view.narrator
+                ? 'Envia os apelidos citados à ElevenLabs. Cada fala nova usa créditos. A prévia usa áudios prontos.'
+                : 'Configure ELEVENLABS_KEY no servidor para narrar apelidos. As falas prontas já funcionam.'}
+            </p>
+            {!s.finished && (
+              <label>
+                <Radio /> Permitir reações dos celulares
+                <input
+                  type="checkbox"
+                  checked={!s.reactionsMuted}
+                  onChange={() => send({ type: 'muteReactions', muted: !s.reactionsMuted })}
+                />
+              </label>
+            )}
+          </>
+        )}
+      </div>
+      <div>
+        <h3>Testar na TV</h3>
+        <p>Prévia com jogadores fictícios. A partida continua.</p>
+      </div>
+      <div className="scene-menu">
+        {scenes.map((kind) => (
+          <button key={kind} onClick={() => preview(kind)}>
+            {sceneNames[kind]} <ChevronRight />
+          </button>
+        ))}
+      </div>
+    </Modal>
+  );
 }
 
-export function TVMoments({
-  s,
-  send,
-  view,
-  seconds,
-  fun,
-  sound,
-  ranking,
-}: GameProps & {
-  seconds: number;
-  fun: boolean;
-  sound: boolean;
-  ranking: Player[];
+function Lineup({
+  players,
+  podium = false,
+  payouts = [],
+}: {
+  players: Player[];
+  podium?: boolean;
+  payouts?: number[];
 }) {
-  const previous = useRef(s);
-  const [queue, setQueue] = useState<Moment[]>([]);
-  const moment = queue[0];
-  const sounded = useRef<Moment>();
-  useEffect(() => {
-    const updates = changes(previous.current, s, ranking);
-    previous.current = s;
-    setQueue((q) =>
-      s.finished
-        ? []
-        : [...q, ...updates].filter((m) =>
-            s.players.some((p) => p.id === m.id && p.eliminatedAt === m.out),
-          ),
-    );
-  }, [s]);
-  useEffect(() => {
-    if (!moment) return;
-    const timeout = setTimeout(
-      () => setQueue((q) => q.filter((m) => m !== moment)),
-      moment.out && fun ? 5000 : 3000,
-    );
-    return () => clearTimeout(timeout);
-  }, [moment, fun]);
-  useEffect(() => {
-    if (!moment || sounded.current === moment) return;
-    sounded.current = moment;
-    if (moment.out && fun && sound) playEliminationBeep();
-  }, [moment, sound, fun]);
+  return (
+    <div className={'show-lineup' + (podium ? ' podium' : '')}>
+      {players.map((p, i) => (
+        <div key={p.id}>
+          <Avatar {...p} />
+          <b>{p.name}</b>
+          {podium && (
+            <small>
+              {i + 1}º{payouts[i] !== undefined ? ' · ' + brl(payouts[i]) : ''}
+            </small>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
 
-  const player = ranking.find((p) => p.id === moment?.id);
-  if (!moment || !player || s.finished || player.eliminatedAt !== moment.out) return null;
-  const by = ranking.find((p) => p.id === player.knockedOutBy);
-  const skip = () => setQueue((q) => q.filter((m) => m !== moment));
-  if (!fun || !moment.out)
+function Content({ m, s }: { m: Moment; s: Props['s'] }) {
+  const { kind, demo } = m;
+  const { pool, ranking } = summary(s);
+  const players = demo ? demoPlayers : ranking;
+  const p = demo ? players[0] : players.find((o) => o.id === m.id);
+  const by = demo ? players[1] : players.find((o) => o.id === p?.knockedOutBy);
+  const label = sceneNames[kind];
+  const pot = demo ? 900 : pool;
+  const payout = prizes(pot, prizeSplit(s));
+  if (kind === 'ko' && p)
     return (
-      <div className="tv-flash" role="status">
-        {!moment.out && <Coins />} {player.name} ·{' '}
-        {fun ? moment.line : moment.out ? 'Eliminado' : 'Rebuy'}
+      <>
+        <div className="target">
+          <Avatar {...p} />
+        </div>
+        <h2>
+          Se <em>fodeu!</em>
+        </h2>
+        <strong>{p.name}</strong>
+        <p>
+          {demo ? 4 : ranking.indexOf(p) + 1}º lugar{by && ' · ' + by.name + ' levou as fichas'}
+        </p>
+        <small>
+          {brl(demo ? 150 : total(s, p))} investidos · {demo ? 2 : rebuys(p)}{' '}
+          {!demo && rebuys(p) === 1 ? 'rebuy' : 'rebuys'}
+        </small>
+      </>
+    );
+  if (kind === 'champ')
+    return (
+      <>
+        <Crown />
+        <h2>{label}</h2>
+        <Lineup players={players.slice(0, 3)} podium payouts={payout} />
+      </>
+    );
+  if (kind === 'three' || kind === 'duel')
+    return (
+      <>
+        <small>{kind === 'three' ? 'Reta final' : 'Heads-up'}</small>
+        <h2>{label}</h2>
+        <Lineup players={players.slice(0, kind === 'three' ? 3 : 2)} />
+        <p>{brl(pot)} em jogo</p>
+      </>
+    );
+  const level = s.blinds[s.currentLevel];
+  return (
+    <>
+      <small>♠　♥　♣　♦</small>
+      <h2>{label}</h2>
+      <p>
+        {kind === 'start'
+          ? (demo ? 9 : players.length) + ' jogadores · ' + brl(pot)
+          : kind === 'bubble'
+            ? 'Mais uma queda e todo mundo entra na premiação.'
+            : kind === 'pause'
+              ? (demo ? 10 : level.durationMinutes) +
+                ' minutos · Depois ' +
+                blinds(s.blinds[s.currentLevel + 1])
+              : 'Blinds ' + blinds(level)}
+      </p>
+      {kind === 'start' && <small>{chips(s.startingStack)} fichas por jogador</small>}
+    </>
+  );
+}
+
+function Play({ m, skip, mix, props }: { m: Moment; skip: () => void; mix: Mix; props: Props }) {
+  const { s, seconds, sound, view, send, fun } = props;
+  const { kind, demo } = m;
+  const active = fun || !!demo;
+  const player = demo ? demoPlayers[0] : s.players.find((p) => p.id === m.id);
+  const compact = !active || kind === 'rebuy' || kind === 'addon';
+  const skipRef = useRef(skip);
+  skipRef.current = skip;
+  useEffect(() => {
+    let timer: number;
+    let longest = 0;
+    const closeAfter = (ms: number) => {
+      if (ms <= longest) return;
+      longest = ms;
+      clearTimeout(timer);
+      timer = window.setTimeout(
+        () => skipRef.current(),
+        Math.min(11000, ms) - (performance.now() - started),
+      );
+    };
+    const base = active ? duration[kind] : 2600;
+    const started = performance.now();
+    closeAfter(base);
+    const stop = sound && active ? playCue(kind, mix, { id: m.id, demo, hold: closeAfter }) : undefined;
+    return () => {
+      clearTimeout(timer);
+      stop?.();
+    };
+  }, [m, sound, active, mix.music, mix.voice, mix.personal, kind, demo]);
+  if (compact)
+    return (
+      <div className="tv-flash" data-scene={kind} role="status">
+        {player && <Avatar {...player} />}
+        <div>
+          <strong>
+            {kind === 'ko' ? 'Eliminado' : sceneNames[kind]}{' '}
+            {active && kind === 'rebuy' && '×' + (demo ? 2 : player ? rebuys(player) : 1)}
+          </strong>
+          <p>
+            {player?.name}
+            {player && kind !== 'ko' && ' · ' + brl(demo ? 150 : total(s, player))}
+          </p>
+        </div>
         <button onClick={skip}>Fechar</button>
       </div>
     );
   return (
-    <div className="tv-out" key={moment.out + player.id}>
-      <div className="tv-now">{mmss(seconds)}</div>
-      <div className="tv-card" aria-hidden="true">
-        <Avatar {...player} />
-        <b>Eliminado</b>
+    <div className={'showtime ' + (kind === 'ko' ? 'tv-out' : '')} data-scene={kind}>
+      <Suspense fallback={null}>
+        <Casino gold={kind === 'champ' || kind === 'three'} />
+      </Suspense>
+      <div className="show-body" role="status">
+        <Content m={m} s={s} />
       </div>
-      <div role="status">
-        <strong>{player.name}</strong>
-        <p>{moment.line}</p>
-        <small>
-          {ranking.indexOf(player) + 1}º lugar{by && ' · ' + by.name + ' levou as fichas'}
-        </small>
+      <div className="show-corner">
+        {demo ? 'Prévia' : s.finished ? 'Resultado' : s.blinds[s.currentLevel].label}{' '}
+        {!s.finished && <b>{mmss(seconds)}</b>}
       </div>
-      <div className="cluster">
-        {view.role === 'host' && (
+      <div className="show-controls">
+        {!demo && kind === 'ko' && view.role === 'host' && player && (
           <button onClick={() => send({ type: 'player', id: player.id, op: 'restore' })}>
-            <Undo2 /> Desfazer
+            <Undo2 />
+            Desfazer
           </button>
         )}
-        <button onClick={skip}>Pular</button>
+        <button onClick={skip}>
+          Pular <ChevronRight />
+        </button>
       </div>
     </div>
+  );
+}
+
+export function TVMoments(props: Props) {
+  const { s, fun, settings, close, sound, view } = props;
+  const [mix, setMix] = useState<Mix>(() => ({
+    music: localStorage.getItem('tv-music') !== 'off',
+    voice: localStorage.getItem('tv-voice') !== 'off',
+    personal: localStorage.getItem('tv-personal') !== 'off',
+  }));
+  const [queue, setQueue] = useState<Moment[]>([]);
+  const prev = useRef(s);
+  const m = queue[0];
+  useEffect(() => {
+    const updates = moments(prev.current, s);
+    prev.current = s;
+    setQueue((q) =>
+      [...q.filter((event) => valid(event, s) && (!event.demo || !updates.length)), ...updates].filter(
+        (event) =>
+          fun || event.kind === 'ko' || event.kind === 'rebuy' || event.kind === 'addon' || event.demo,
+      ),
+    );
+  }, [s, fun]);
+  useEffect(() => {
+    if (fun) void import('./Casino').catch(() => {});
+  }, [fun]);
+  const change = (key: keyof Mix) => {
+    localStorage.setItem('tv-' + key, mix[key] ? 'off' : 'on');
+    setMix({ ...mix, [key]: !mix[key] });
+  };
+  return (
+    <>
+      {settings && (
+        <Settings
+          {...props}
+          mix={mix}
+          change={change}
+          preview={(kind) => {
+            close();
+            setQueue([{ kind, demo: true }]);
+          }}
+        />
+      )}
+      {fun && !s.finished && !s.reactionsMuted && (
+        <LiveReactions
+          players={s.players}
+          audible={sound && mix.voice && !m}
+          blocked={settings}
+          duringScene={!!m}
+        />
+      )}
+      {m && valid(m, s) && (
+        <Play
+          key={m.kind + (m.id || '')}
+          m={m}
+          props={props}
+          mix={{ ...mix, personal: mix.personal && !!view.narrator }}
+          skip={() => setQueue((q) => q.filter((o) => o !== m))}
+        />
+      )}
+    </>
   );
 }

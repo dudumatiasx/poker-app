@@ -46,6 +46,7 @@ export function Modal({
       className={wide ? 'wide' : ''}
       aria-label={title}
       onCancel={(e) => {
+        e.preventDefault();
         e.stopPropagation();
         close();
       }}

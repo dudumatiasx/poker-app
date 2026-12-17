@@ -22,8 +22,8 @@ test('API exige senha e sessão, isola permissões e recupera dados após reiní
   const url = 'http://127.0.0.1:' + address.port;
   function client() {
     let cookie = '';
-    return async (body: unknown, status = 200, origin = url) => {
-      const res = await fetch(url + '/api/room', {
+    return async (body: unknown, status = 200, origin = url, endpoint = 'room') => {
+      const res = await fetch(url + '/api/' + endpoint, {
         method: 'POST',
         body: JSON.stringify(body),
         headers: { cookie, origin, 'Content-Type': 'application/json' },
@@ -53,6 +53,10 @@ test('API exige senha e sessão, isola permissões e recupera dados após reiní
   const action = { type: 'decide', id: queue[0].id, accept: true };
   await host({ action, revision });
   await host({ action, revision }, 409);
+  await player({ kind: 'ko', id: joined.me }, 403, url, 'voice');
+  await host({ kind: 'ko', id: joined.me, text: 'injetado' }, 400, url, 'voice');
+  await player({ kind: 'bluff' }, 409, url, 'reactions');
+  await player({ kind: 'var' }, 403, 'https://outro.example', 'reactions');
   const before = await player({ code });
   assert.equal(before.role, 'player');
   api = createApi();

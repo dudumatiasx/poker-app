@@ -78,6 +78,8 @@ export const command = z.discriminatedUnion('type', [
     by: id.optional(),
     op: z.enum(['eliminate', 'restore', 'remove', 'paid', 'unpaid']),
   }),
+  z.object({ type: z.literal('setPortraits'), enabled: z.boolean() }),
+  z.object({ type: z.literal('muteReactions'), muted: z.boolean() }),
   z.object({ type: z.literal('adjust'), minutes: z.union([z.literal(-1), z.literal(1)]) }),
   z.object({ type: z.literal('clock'), op: z.enum(['start', 'pause', 'reset']) }),
   z.object({ type: z.literal('goto'), index: amount }),
@@ -108,6 +110,9 @@ export type TournamentState = Settings & {
   blinds: BlindLevel[];
   currentLevel: number;
   timer: { endsAt: number | null; remainingMs: number };
+  startedAt?: number;
+  reactionsMuted?: boolean;
+  portraitsOff?: boolean;
   registration: boolean;
   rebuys: boolean;
   addons: boolean;
@@ -133,5 +138,7 @@ export type View = {
   linked: string[];
   history: Entry[];
   archives: Archive[];
+  narrator?: boolean;
+  portraitAccess?: import('./utils/portraits').PortraitAccess;
   localAccess: boolean;
 };

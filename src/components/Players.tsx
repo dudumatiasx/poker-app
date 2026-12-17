@@ -1,3 +1,4 @@
+import { ReactionPad } from './Reactions';
 import { useState } from 'react';
 import {
   Camera,
@@ -156,6 +157,7 @@ export function MySeat(props: GameProps) {
           )}
         </>
       )}
+      {!s.finished && !s.reactionsMuted && <ReactionPad active={p.active} />}
       <div className="lines">
         <div>
           Buy-in<b>{brl(p.boughtIn ? s.buyIn : 0)}</b>
@@ -177,7 +179,13 @@ export function MySeat(props: GameProps) {
       </div>
       {photo !== undefined && (
         <Modal title="Foto de perfil" close={() => setPhoto(undefined)}>
-          <PhotoPicker value={photo} onChange={setPhoto} busy={reading} setBusy={setReading} />
+          <PhotoPicker
+            access={view.portraitAccess}
+            value={photo}
+            onChange={setPhoto}
+            busy={reading}
+            setBusy={setReading}
+          />
           <button
             className="primary"
             disabled={reading || photo?.startsWith('/') || (!photo && !p.photoId)}

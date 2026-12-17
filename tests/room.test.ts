@@ -99,6 +99,15 @@ test('encerramento e novo torneio preservam o arquivo e invalidam celulares', ()
   assert.deepEqual(room.state.players, []);
 });
 
+test('novo torneio renova o limite de avatares e respeita a escolha do organizador', () => {
+  const { room, host } = fixture();
+  room.portraitUsage = { a: 2 };
+  host({ type: 'setPortraits', enabled: false });
+  host({ type: 'new', settings: room.state, reuseStructure: false });
+  assert.equal(room.state.portraitsOff, true);
+  assert.deepEqual(room.portraitUsage, {});
+});
+
 test('validação rejeita valores inválidos, entradas vazias e premiação incompleta', () => {
   for (const a of [
     { type: 'join', name: ' ' },

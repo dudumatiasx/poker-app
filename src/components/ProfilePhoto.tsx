@@ -1,5 +1,7 @@
 import { useRef, useState, useEffect } from 'react';
-import { Camera, Trash2 } from 'lucide-react';
+import { PortraitStudio } from './PortraitStudio';
+import type { PortraitAccess } from '../utils/portraits';
+import { Camera, Trash2, Sparkles, Undo2 } from 'lucide-react';
 
 export function Avatar({ name, photoId }: { name: string; photoId?: string }) {
   const [failed, setFailed] = useState('');
@@ -20,7 +22,7 @@ export function Avatar({ name, photoId }: { name: string; photoId?: string }) {
   );
 }
 
-async function thumbnail(file: File) {
+async function prepare(file: Blob, forStudio = false) {
   if (file.size > 20 * 1024 * 1024) throw Error('Escolha uma foto de até 20 MB.');
   if (!/^image\/(jpeg|png|webp|heic|heif|avif)$/i.test(file.type))
     throw Error('Escolha uma foto em JPEG, PNG ou WebP.');
@@ -31,21 +33,27 @@ async function thumbnail(file: File) {
     await img.decode();
     const size = Math.min(img.naturalWidth, img.naturalHeight);
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 160;
-    const ctx = canvas.getContext('2d')!;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(
-      img,
-      (img.naturalWidth - size) / 2,
-      (img.naturalHeight - size) / 2,
-      size,
-      size,
-      0,
-      0,
-      160,
-      160,
-    );
-    return canvas.toDataURL('image/jpeg', 0.8);
+    function crop(width: number) {
+      canvas.width = canvas.height = width;
+      const ctx = canvas.getContext('2d')!;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(
+        img,
+        (img.naturalWidth - size) / 2,
+        (img.naturalHeight - size) / 2,
+        size,
+        size,
+        0,
+        0,
+        width,
+        width,
+      );
+      return canvas.toDataURL('image/jpeg', width > 160 ? 0.88 : 0.8);
+    }
+    return {
+      thumbnail: crop(160),
+      large: forStudio ? crop(Math.max(160, Math.min(size, 640))) : undefined,
+    };
   } catch {
     throw Error('Não foi possível ler a foto. Tente outra em JPEG ou PNG.');
   } finally {
@@ -55,15 +63,20 @@ async function thumbnail(file: File) {
 
 export function PhotoPicker({
   value,
+  access,
   onChange,
   busy,
   setBusy,
 }: {
   value: string | null;
+  access?: PortraitAccess;
   onChange: (photo: string | null) => void;
   busy: boolean;
   setBusy: (value: boolean) => void;
 }) {
+  const [editor, setEditor] = useState(false);
+  const [large, setLarge] = useState<string>();
+  const [original, setOriginal] = useState<string>();
   const file = useRef<HTMLInputElement>(null);
   const mounted = useRef(true);
   useEffect(() => {
@@ -89,8 +102,12 @@ export function PhotoPicker({
           setError('');
           setBusy(true);
           try {
-            const result = await thumbnail(image);
-            if (mounted.current) onChange(result);
+            const result = await prepare(image, !!access);
+            if (mounted.current) {
+              setLarge(result.large);
+              setOriginal(undefined);
+              onChange(result.thumbnail);
+            }
           } catch (err) {
             setError((err as Error).message);
           } finally {
@@ -124,11 +141,47 @@ export function PhotoPicker({
           disabled={busy}
           onClick={() => {
             setError('');
+            setOriginal(undefined);
+            setLarge(undefined);
             onChange(null);
           }}
         >
           <Trash2 />
         </button>
+      )}
+      {value && access && (
+        <div className="portrait-open">
+          <button type="button" disabled={busy} onClick={() => setEditor(true)}>
+            <Sparkles /> Personalizar com IA
+          </button>
+          {original && (
+            <button
+              type="button"
+              className="plain"
+              onClick={() => {
+                onChange(original);
+                setOriginal(undefined);
+              }}
+            >
+              <Undo2 /> Voltar à original
+            </button>
+          )}
+        </div>
+      )}
+      {value && access && editor && (
+        <PortraitStudio
+          access={access}
+          original={large || original || value}
+          source={large || ((original || value).startsWith('/') ? 'current' : original || value)}
+          close={() => setEditor(false)}
+          accept={async (blob) => {
+            const result = await prepare(blob);
+            if (mounted.current) {
+              setOriginal(original || value);
+              onChange(result.thumbnail);
+            }
+          }}
+        />
       )}
       {error && (
         <small role="alert" className="red">

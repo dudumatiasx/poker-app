@@ -30,7 +30,7 @@ export function Clock(props: GameProps & { tv: boolean; exit: () => void }) {
     previous.current = s;
     if (old.currentLevel !== s.currentLevel) {
       setEvent(level.label + ' · ' + blinds(level));
-      if (sound) {
+      if (sound && !(tv && (level.kind === 'break' || old.blinds[old.currentLevel]?.kind === 'break'))) {
         playLevelEndBeep();
         speakLevelAnnouncement(level.label);
       }

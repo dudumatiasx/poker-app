@@ -9,6 +9,7 @@ import {
   Pause,
   Play,
   Trophy,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import spade from '../assets/spade.svg';
@@ -247,6 +248,7 @@ export function TableTV(props: TVProps) {
   const error = useContext(ErrorMessage);
   const host = view.role === 'host';
   const [fun, setFun] = useState(() => localStorage.getItem('tv-fun') !== 'off');
+  const [settings, setSettings] = useState(false);
   const [selected, setSelected] = useState<string>();
   const [purchase, setPurchase] = useState(false);
   const [orders, setOrders] = useState(false);
@@ -298,6 +300,14 @@ export function TableTV(props: TVProps) {
             <Laugh />
             Zoeira
           </button>
+          <button
+            className="icon"
+            aria-label="Som e efeitos"
+            title="Som e efeitos"
+            onClick={() => setSettings(true)}
+          >
+            <SlidersHorizontal />
+          </button>
           {audio}
           <button onClick={exit} aria-label="Sair do modo TV">
             <LogOut />
@@ -306,45 +316,55 @@ export function TableTV(props: TVProps) {
         </div>
       </div>
       <section className="tv-stage">
-        <div className="tv-center">
-          {s.finished ? (
-            <div className="tv-result">
-              <Crown />
-              <small>{winner ? 'Campeão da mesa' : 'Torneio encerrado'}</small>
-              {winner && (
-                <>
-                  <Avatar {...winner} />
-                  <strong>{winner.name}</strong>
-                  <span>{brl(payouts[0])}</span>
-                </>
-              )}
-            </div>
-          ) : (
-            <>
-              {status}
-              {timer}
-              <div className="tv-break">
-                {nextBreak >= 0 && (
+        <div className="tv-felt">
+          <i aria-hidden="true" className="rail-suits">
+            <span>♠</span>
+            <span>♥</span>
+            <span>♣</span>
+            <span>♦</span>
+          </i>
+          <div className="tv-center">
+            {s.finished ? (
+              <div className="tv-result">
+                <Crown />
+                <small>{winner ? 'Campeão da mesa' : 'Torneio encerrado'}</small>
+                {winner && (
                   <>
-                    Intervalo em <b>{breakTime}</b>
+                    <Avatar {...winner} />
+                    <strong>{winner.name}</strong>
+                    <span>{brl(payouts[0])}</span>
                   </>
                 )}
               </div>
-              <TVMoments {...props} fun={fun} ranking={ranking} />
-            </>
-          )}
+            ) : (
+              <>
+                <div className="rail-level">{status}</div>
+                {timer}
+                <div className="tv-break">
+                  {nextBreak >= 0 && (
+                    <>
+                      Intervalo em <b>{breakTime}</b>
+                    </>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+          {controls}
         </div>
-        {controls}
         <div className="tv-summary">
           <div>
+            <Trophy />
             <small>Premiação</small>
             <strong>{brl(pool)}</strong>
           </div>
           <div>
+            <Crown />
             <small>1º lugar</small>
             <strong>{brl(payouts[0])}</strong>
           </div>
           <div>
+            <Coins />
             <small>Stack médio</small>
             <strong>{chips(average)}</strong>
           </div>
@@ -375,6 +395,7 @@ export function TableTV(props: TVProps) {
         )}
       </section>
       <Board stats={stats} s={s} fun={fun} manage={host && !s.finished ? setSelected : undefined} />
+      <TVMoments {...props} fun={fun} settings={settings} close={() => setSettings(false)} />
       {host && orders && view.queue.length > 0 && (
         <Modal title="Pedidos da mesa" close={() => setOrders(false)} wide>
           <Queue {...props} />

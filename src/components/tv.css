@@ -52,13 +52,117 @@ dialog.tv {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  background:
-    linear-gradient(110deg, #0a291ff2 0%, #0a2c20c9 57%, #06140fe3),
-    url('../assets/table.webp') center/cover;
+  background: #091712;
+}
+.tv-felt {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  isolation: isolate;
+  background: radial-gradient(ellipse at 50% 44%, #10503d, #093929 68%, #05261d);
+  box-shadow:
+    inset 0 1px #ffedbe25,
+    inset 0 0 72px #041812aa;
+}
+.tv-felt::before,
+.tv-felt::after,
+.rail-suits {
+  position: absolute;
+  content: '';
+  pointer-events: none;
+  z-index: -1;
+}
+.tv-felt::before {
+  inset: 0;
+  background: url('../assets/cloth.svg');
+  opacity: 0.63;
+  mix-blend-mode: overlay;
+}
+.tv-felt::after {
+  inset: 1.15vw;
+  border: 1px solid #c9ac6842;
+  outline: 1px dashed #fae3ac37;
+  outline-offset: 5px;
+  border-radius: clamp(22px, 4vw, 94px);
+}
+.rail-suits {
+  inset: 2.3vw 2.9vw;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-content: space-between;
+  font: normal clamp(21px, 2vw, 58px) / 1 serif;
+  color: #ffd88668;
+}
+.rail-suits span:nth-child(n + 3) {
+  rotate: 180deg;
+  width: 1em;
+}
+.rail-level {
+  display: flex;
+  gap: 1.2vw;
+  align-items: center;
+  justify-content: center;
+  width: 65%;
+}
+.rail-level::after,
+.rail-level::before {
+  content: '';
+  height: 1px;
+  flex: 1;
+  background: linear-gradient(90deg, transparent, #dabc775c);
+}
+.rail-level::after {
+  rotate: 180deg;
+}
+.tv-felt .level {
+  border-radius: 999px;
+  background: #041f17a6;
+  color: #fbd68f;
+  letter-spacing: 0.11em;
+  padding: 0.36em 1.16em;
+}
+.tv-felt .status {
+  color: #d4e3d9;
+}
+.tv-felt .live {
+  color: #8df8bc;
+}
+.tv-felt .progress {
+  background: #03251eb3;
+  box-shadow:
+    0 1px #ffffff25,
+    inset 0 1px 3px #06110c;
+}
+.tv-felt .progress div {
+  background: linear-gradient(90deg, #bd8542, #ffde93);
+  border-radius: inherit;
+}
+.tv-felt .blind-pair div + div {
+  position: relative;
+  border-color: #f3d59a40;
+}
+.tv-felt .blind-pair div + div::before {
+  content: '';
+  width: 0.55em;
+  height: 0.55em;
+  rotate: 45deg;
+  background: #d4b87e;
+  position: absolute;
+  left: 0;
+  top: 50%;
+  translate: -55% -50%;
+  box-shadow: 0 0 0 0.36em #0c4533;
+}
+.tv-summary > div:not(.tv-invite) > svg {
+  width: 1.25em;
+  height: 1.25em;
+  color: var(--gold);
+  vertical-align: middle;
+  margin-right: 0.53em;
 }
 .tv-center,
-.tv-result,
-.tv-out {
+.tv-result {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -68,7 +172,7 @@ dialog.tv {
 .tv-center {
   flex: 1;
   position: relative;
-  padding: 15px 0;
+  padding: max(19px, 2vw) 0 8px;
   isolation: isolate;
 }
 .tv-center .level,
@@ -83,11 +187,11 @@ dialog.tv {
   width: 82%;
 }
 .tv-center .digits {
-  font-size: min(16.1vw, 25vh);
+  font-size: min(16.1vw, 24vh);
   line-height: 0.95;
 }
 .tv-center .progress {
-  margin: 3vh auto;
+  margin: 2.45vh auto;
   height: clamp(5px, 0.65vh, 12px);
 }
 .tv-center .blind-pair small,
@@ -118,7 +222,7 @@ dialog.tv {
 }
 .tv-stage .controls {
   flex-wrap: wrap;
-  padding: 0 8px clamp(12px, 3vh, 36px);
+  padding: 0 8px max(3vw, 25px);
   gap: 7px;
 }
 .tv-summary {
@@ -132,6 +236,10 @@ dialog.tv {
 .tv-summary > div {
   flex: 1;
   min-width: 0;
+}
+.tv-summary > div:not(.tv-invite) small {
+  display: inline;
+  vertical-align: middle;
 }
 .tv-summary strong {
   display: block;
@@ -301,114 +409,6 @@ button.tv-player:focus-visible {
   color: var(--gold);
   font-weight: 750;
 }
-.tv-flash {
-  position: absolute;
-  top: 4px;
-  max-width: 95%;
-  padding: 4px 12px;
-  border-radius: 16px;
-  background: #162920;
-  color: var(--gold);
-  border: 1px solid #efc57459;
-  font-size: clamp(15px, 1.5vw, 36px);
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  animation: deal 0.4s both;
-  overflow-wrap: anywhere;
-}
-.tv-out {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  background: radial-gradient(ellipse at 50% 28%, #48302a, #170f0efa 72%);
-  text-align: center;
-  animation: tv-fade 0.25s both;
-}
-.tv-now {
-  position: absolute;
-  right: 3%;
-  top: 4%;
-  font-size: clamp(21px, 2.4vw, 64px);
-  font-weight: 650;
-  color: var(--gold);
-}
-.tv-card {
-  position: relative;
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: min(16vh, 14vw);
-  aspect-ratio: 0.73;
-  background: #fff4db;
-  border-radius: 8%;
-  color: #a9211b;
-  font-weight: 900;
-  font-size: min(2.7vh, 2.4vw);
-  line-height: 1;
-  box-shadow:
-    0 12px 35px #0006,
-    inset 0 0 0 5px #fff4db,
-    inset 0 0 0 6px #cba76a;
-  animation: deal 0.53s cubic-bezier(0.2, 0.91, 0.28, 1.15) both;
-  rotate: -8deg;
-  margin-bottom: 0.35em;
-}
-.tv-card::before,
-.tv-card::after {
-  content: 'A♥';
-  position: absolute;
-  left: 9%;
-  top: 7%;
-}
-.tv-card::after {
-  inset: auto 9% 7% auto;
-  rotate: 180deg;
-}
-.tv-card .avatar {
-  width: 64%;
-  height: auto;
-  aspect-ratio: 1;
-  font-size: 1.25em;
-}
-.tv-card b {
-  position: absolute;
-  bottom: 6%;
-  padding: 0.12em 0.35em;
-  border: 0.17em double currentColor;
-  border-radius: 0.22em;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  rotate: 17deg;
-  background: #ffefdaef;
-  animation: stamp 0.38s 0.53s both;
-}
-.tv-out [role='status'] {
-  width: 95%;
-  animation: deal 0.45s 0.15s both;
-}
-.tv-out strong {
-  display: block;
-  font:
-    italic min(6.2vw, 9vh) / 1 'Instrument Serif',
-    serif;
-  text-overflow: ellipsis;
-  overflow: hidden;
-  white-space: nowrap;
-}
-.tv-out p {
-  font-size: clamp(18px, min(2.2vw, 4vh), 68px);
-  color: var(--gold);
-  font-weight: 650;
-  margin: 0.18em 0;
-}
-.tv-out small {
-  display: block;
-  font-size: clamp(13px, 1.25vw, 38px);
-  text-overflow: ellipsis;
-  overflow: hidden;
-  white-space: nowrap;
-}
 @keyframes deal {
   from {
     opacity: 0;
@@ -419,28 +419,13 @@ button.tv-player:focus-visible {
     transform: none;
   }
 }
-@keyframes tv-fade {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-@keyframes stamp {
-  0% {
-    opacity: 0;
-    transform: scale(3.6) rotate(-16deg);
-  }
-  60% {
-    opacity: 1;
-    transform: scale(0.87);
-  }
-  100% {
-    transform: none;
-  }
-}
 @media (max-width: 1020px) {
+  .tv-summary > div:not(.tv-invite) > svg {
+    display: none;
+  }
+  .rail-suits {
+    inset: 3.5vw 4.1vw;
+  }
   .tv-stage .controls .primary {
     min-width: 112px;
   }
@@ -478,8 +463,17 @@ button.tv-player:focus-visible {
   .tv-bar button span {
     display: none;
   }
+  .rail-level {
+    width: 88%;
+  }
+  .tv-felt::after {
+    inset: 12px;
+  }
+  .rail-suits {
+    inset: 21px 24px;
+  }
   .tv-center {
-    min-height: 380px;
+    min-height: 360px;
   }
   .tv-center .digits {
     font-size: 24vw;
@@ -524,13 +518,6 @@ button.tv-player:focus-visible {
   }
   .tv-board {
     height: max(500px, 80dvh);
-  }
-  .tv-card {
-    width: 95px;
-    font-size: 17px;
-  }
-  .tv-out strong {
-    font-size: 42px;
   }
   .tv-result strong {
     font-size: 52px;
