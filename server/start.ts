@@ -2,7 +2,12 @@ import { createServer } from 'node:http';
 import sirv from 'sirv';
 import { createApi } from './api';
 
-const app = sirv('dist', { single: true });
+const app = sirv('dist', {
+  single: true,
+  setHeaders(res, path) {
+    if (path === '/favicon.ico') res.setHeader('Content-Type', 'image/x-icon');
+  },
+});
 const api = createApi();
 const port = Number(process.env.PORT || 3000);
 createServer((req, res) => {

@@ -3,7 +3,12 @@ dist
 .DS_Store
 *.log
 .vite
-public
+public/*
+!public/apple-touch-icon.png
+!public/favicon.ico
+!public/icon-*.png
+!public/poker-night.jpg
+!public/site.webmanifest
 .env
 .env.*
 !.env.example
