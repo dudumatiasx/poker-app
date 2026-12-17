@@ -4,3 +4,10 @@ dist
 *.log
 .vite
 public
+.env
+.env.*
+!.env.example
+test-results
+playwright-report
+data/
+*.tsbuildinfo

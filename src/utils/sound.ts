@@ -127,3 +127,5 @@ export function speakLevelAnnouncement(levelLabel: string) {
   if (preferredVoice) utterance.voice = preferredVoice;
   synth.speak(utterance);
 }
+
+export function unlock() { getCtx(); }

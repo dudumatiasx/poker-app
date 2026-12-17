@@ -1,4 +1,4 @@
-import type { BlindLevel, Player, TournamentState } from '../types';
+import type { BlindLevel, TournamentState } from '../types';
 
 const LEVEL_MINUTES = 20;
 
@@ -23,20 +23,9 @@ export const defaultBlinds: BlindLevel[] = [
   { id: 'l17', kind: 'level', label: 'Nível 17', smallBlind: 5000, bigBlind: 10000, durationMinutes: LEVEL_MINUTES },
 ];
 
-const names = ['Nicolas', 'Bolin', 'Ricardo', 'João Blia', 'Buffon', 'Barp', 'Thiago', 'Dudu', 'Almera'];
-
-export const defaultPlayers: Player[] = names.map((n, i) => ({
-  id: `p${i + 1}`,
-  name: n,
-  active: true,
-  boughtIn: true,
-  rebuys25: 0,
-  rebuys50: 0,
-  addon: false,
-}));
 
 export const initialState: TournamentState = {
-  name: 'GranSenzala Poker Night',
+  name: 'Poker Night',
   buyIn: 50,
   rebuy25: 25,
   rebuy50: 50,
@@ -47,10 +36,8 @@ export const initialState: TournamentState = {
   chipAddon: 3000,
   blinds: defaultBlinds,
   currentLevel: 0,
-  timer: {
-    running: false,
-    remainingSeconds: defaultBlinds[0].durationMinutes * 60,
-    lastTickAt: null,
-  },
-  players: defaultPlayers,
+  timer: { endsAt: null, remainingMs: defaultBlinds[0].durationMinutes * 60000 },
+  registration: true, rebuys: true, addons: true, finished: false,
+  percentages: [50, 30, 20],
+  players: [],
 };
