@@ -1,5 +1,9 @@
+import { brl, chips } from '../utils/format';
 import { useState } from 'react';
 import {
+  Coins,
+  Timer,
+  Pencil,
   History as HistoryIcon,
   Layers,
   LayoutDashboard,
@@ -9,6 +13,7 @@ import {
 } from 'lucide-react';
 import { Brand, type GameProps } from './Common';
 import { Clock } from './Clock';
+import { unlock } from '../utils/sound';
 import { Pool } from './Money';
 import { MySeat, Players, Queue } from './Players';
 import { Structure } from './Structure';
@@ -18,10 +23,13 @@ export function Dashboard(props: GameProps) {
   const { s, view } = props;
   const host = view.role === 'host';
   const [tab, setTab] = useState('Mesa');
-  const [modal, setModal] = useState<'settings' | 'invite'>();
+  const [modal, setModal] = useState<'settings' | 'invite' | 'prices'>();
   const [tv, setTv] = useState(false);
+  const stages = s.blinds.filter((l) => l.kind === 'level');
+  const uniform = stages.every((l) => l.durationMinutes === stages[0].durationMinutes);
   const close = () => setModal(undefined);
   function openTV() {
+    if (host) unlock();
     setTab('Mesa');
     setTv(true);
     document.documentElement.requestFullscreen?.().catch(() => {});
@@ -82,6 +90,28 @@ export function Dashboard(props: GameProps) {
             </div>
           )}
         </div>
+        {host && tab === 'Mesa' && !s.finished && (
+          <div className="setup-strip">
+            <button onClick={() => setModal('prices')}>
+              <Coins />
+              <span>
+                Buy-in <strong>{brl(s.buyIn)}</strong>
+              </span>
+              <small>{chips(s.startingStack)} fichas</small>
+              <Pencil />
+            </button>
+            <button onClick={() => setTab('Blinds')}>
+              <Timer />
+              <span>
+                Blinds <strong>{stages.length} níveis</strong>
+              </span>
+              <small>
+                {uniform ? stages[0]?.durationMinutes + ' min por nível' : 'Tempos variados'}
+              </small>
+              <Pencil />
+            </button>
+          </div>
+        )}
         {host && !tv && <Queue {...props} />}
         <div hidden={tab !== 'Mesa'}>
           <div className={'game-grid' + (host ? '' : ' mobile-seat')}>
@@ -99,7 +129,9 @@ export function Dashboard(props: GameProps) {
         {tab === 'Blinds' && <Structure {...props} />}
         {tab === 'Histórico' && <History {...props} />}
       </main>
-      {modal === 'settings' && <Settings {...props} close={close} />}
+      {(modal === 'settings' || modal === 'prices') && (
+        <Settings {...props} editPrices={modal === 'prices'} close={close} />
+      )}
       {modal === 'invite' && <Invite code={view.code!} close={close} />}
     </div>
   );

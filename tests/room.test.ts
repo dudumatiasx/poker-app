@@ -1,6 +1,9 @@
+import jpeg from 'jpeg-js';
+import { schedule, scheduleTime, templates } from '../src/utils/blinds';
+import { balance, prizes } from '../src/utils/game';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { apply, advance, createRoom, present, RuleError } from '../server/room';
+import { apply, advance, createRoom, migrateRegistrations, present, RuleError } from '../server/room';
 import { command, type Command } from '../src/types';
 import { summary, prizeSplit } from '../src/utils/game';
 
@@ -12,24 +15,25 @@ function fixture() {
   const approve = () => host({ type: 'decide', id: room.queue[0].id, accept: true });
   const join = (name: string) => {
     act(name, { type: 'join', name });
-    approve();
     return room.links[name];
   };
   return { room, act, host, approve, join };
 }
 
-test('inscrição e aprovação únicas, autorização e privacidade', () => {
-  const { room, act, approve, host } = fixture();
+test('entrada imediata, buy-in único, autorização e privacidade', () => {
+  const { room, act, host } = fixture();
   assert.deepEqual(room.state.players, []);
   assert.equal(present(room, 'a', false, '', 1).state, undefined);
   act('a', { type: 'join', name: 'João' });
-  const id = room.queue[0].id;
-  assert.equal(summary(room.state).pool, 0);
+  assert.equal(room.queue.length, 0);
+  assert.equal(room.state.players.length, 1);
+  assert.equal(summary(room.state).pool, 50);
+  assert.equal(summary(room.state).paid, 0);
+  assert.equal(present(room, 'a', false, room.code, 1).role, 'player');
   assert.throws(() => act('b', { type: 'join', name: 'joao' }), RuleError);
-  assert.throws(() => act('b', { type: 'cancel', id }), RuleError);
-  assert.throws(() => act('a', { type: 'decide', id, accept: true }), RuleError);
-  approve();
-  assert.throws(() => host({ type: 'decide', id, accept: true }), RuleError);
+  host({ type: 'toggle', field: 'registration' });
+  assert.throws(() => act('b', { type: 'join', name: 'Bruno' }), /Inscrições fechadas/);
+  host({ type: 'toggle', field: 'registration' });
   assert.throws(() => act('a', { type: 'clock', op: 'start' }), RuleError);
   assert.throws(() => act('a', { type: 'join', name: 'outro' }), RuleError);
   assert.equal(summary(room.state).pool, 50);
@@ -47,10 +51,14 @@ test('rebuys, add-on, pagamento parcial, bloqueio e eliminação', () => {
   host({ type: 'player', id, op: 'paid' });
   assert.equal(present(room, 'b', false, '', 1).state?.players[0].paid, undefined);
   act('a', { type: 'request', item: 'rebuys25' });
+  const ticket = room.queue[0].id;
+  assert.throws(() => act('b', { type: 'cancel', id: ticket }), RuleError);
+  assert.throws(() => act('a', { type: 'decide', id: ticket, accept: true }), RuleError);
   assert.throws(() => act('a', { type: 'request', item: 'rebuys50' }));
   assert.throws(() => host({ type: 'buy', id, item: 'rebuys25' }));
   assert.equal(summary(room.state).pool, 100);
   approve();
+  assert.throws(() => host({ type: 'decide', id: ticket, accept: true }), RuleError);
   act('a', { type: 'request', item: 'addon' });
   approve();
   assert.throws(() => act('a', { type: 'request', item: 'addon' }));
@@ -124,4 +132,123 @@ test('lugares vagos e reabertura preservam 100% do prêmio', () => {
   assert.deepEqual(prizeSplit(room.state), [70, 30]);
   host({ type: 'toggle', field: 'finished' });
   assert.deepEqual(prizeSplit(room.state), [50, 30, 20]);
+});
+
+test('buy-in com centavos atualiza saldos sem apagar pagamentos e distribui todos os centavos', () => {
+  const { room, join, host } = fixture();
+  const id = join('Ana');
+  host({ type: 'player', id, op: 'paid' });
+  host({ type: 'configure', settings: { ...room.state, buyIn: 37.51, rebuy25: 12.49 } });
+  assert.equal(balance(room.state, room.state.players[0]), -12.49);
+  host({ type: 'buy', id, item: 'rebuys25' });
+  assert.equal(balance(room.state, room.state.players[0]), 0);
+  assert.deepEqual(prizes(37.51, [50, 30, 20]), [18.76, 11.25, 7.5]);
+  assert.equal(
+    command.safeParse({ type: 'configure', settings: { ...room.state, buyIn: 0.001 } }).success,
+    false,
+  );
+});
+
+test('modelo de blinds alterna pausas e mantém o relógio em edições de níveis futuros', () => {
+  const { room, host } = fixture();
+  const levels = schedule({ ...templates[0], small: 50, count: 8, every: 3 });
+  assert.equal(scheduleTime(levels), '1h 30min');
+  assert.equal(levels[3].kind, 'break');
+  assert.equal(levels[7].kind, 'break');
+  assert.equal(levels[0].bigBlind, 100);
+  host({ type: 'goto', index: 4 });
+  host({ type: 'structure', levels, restart: true });
+  assert.equal(room.state.currentLevel, 0);
+  assert.equal(room.state.timer.remainingMs, 600000);
+  host({ type: 'clock', op: 'start' });
+  const end = room.state.timer.endsAt;
+  host({ type: 'structure', levels: levels.slice(0, -1) });
+  assert.equal(room.state.timer.endsAt, end);
+});
+
+test('só o dono altera a foto e as miniaturas saem da sala ao remover ou arquivar o jogador', () => {
+  const { room, host, join, act } = fixture();
+  const photo =
+    'data:image/jpeg;base64,' +
+    jpeg
+      .encode({ width: 160, height: 160, data: Buffer.alloc(160 * 160 * 4, 140) })
+      .data.toString('base64');
+  join('Ana');
+  assert.throws(() => act('Leo', { type: 'photo', photo }));
+  assert.throws(() =>
+    act('Leo', { type: 'join', name: 'Leo', photo: 'data:image/jpeg;base64,aGVsbG8=' }),
+  );
+  act('Leo', { type: 'join', name: 'Leo', photo });
+  const photoId = room.state.players[1].photoId;
+  assert.ok(photoId);
+  assert.equal(room.queue.length, 0);
+  assert.equal(present(room, 'Ana', false, '', 1).state?.players[1].photoId, photoId);
+  act('Ana', { type: 'photo', photo: null });
+  assert.equal(room.state.players[1].photoId, photoId);
+  act('Leo', { type: 'photo', photo });
+  assert.ok(!room.photos?.[photoId]);
+  assert.equal(Object.keys(room.photos!).length, 1);
+  host({ type: 'new', settings: room.state, reuseStructure: true });
+  assert.deepEqual(room.photos, {});
+  assert.equal(room.archives[0].state.players[1].photoId, undefined);
+});
+
+test('inscrições antigas entram uma única vez sem aprovar pedidos de fichas', () => {
+  const { room, act, join } = fixture();
+  join('Bia');
+  act('Bia', { type: 'request', item: 'addon' });
+  const old = JSON.parse(JSON.stringify(room));
+  old.queue.push({ id: 'old', owner: 'Leo', name: 'Leo' });
+  assert.equal(migrateRegistrations(old, 5000), true);
+  assert.equal(migrateRegistrations(old, 5001), false);
+  assert.equal(old.queue.length, 1);
+  assert.equal(old.queue[0].item, 'addon');
+  assert.equal(summary(old.state).pool, 100);
+  assert.equal(old.links.Leo, old.state.players[1].id);
+});
+
+test('eliminações só contam para um adversário ativo e podem ser desfeitas', () => {
+  const { room, host, join, act } = fixture();
+  const a = join('Ana'),
+    b = join('Bia'),
+    c = join('Caio');
+  const eliminate = (id: string, by: string) => host({ type: 'player', id, by, op: 'eliminate' });
+  assert.throws(() => eliminate(b, b), RuleError);
+  assert.throws(() => act('Ana', { type: 'player', id: b, by: a, op: 'eliminate' }), RuleError);
+  eliminate(b, a);
+  assert.throws(() => eliminate(c, b), RuleError);
+  eliminate(c, a);
+  const stats = summary(room.state);
+  assert.equal(stats.knockouts.get(a), 2);
+  assert.deepEqual(
+    stats.ranking.map((p) => p.id),
+    [a, c, b],
+  );
+  host({ type: 'player', id: c, op: 'restore' });
+  assert.equal(summary(room.state).knockouts.get(a), 1);
+  assert.equal(room.state.players[2].knockedOutBy, undefined);
+  host({ type: 'player', id: a, op: 'remove' });
+  assert.equal(summary(room.state).knockouts.size, 0);
+  assert.equal(room.state.players.find((p) => p.id === b)?.active, false);
+});
+
+test('ajustes de um minuto preservam o estado do relógio e exigem organizador', () => {
+  const { room, host, act, join } = fixture();
+  join('Bia');
+  const s = room.state;
+  assert.throws(() => act('Bia', { type: 'adjust', minutes: 1 }), RuleError);
+  const initial = s.timer.remainingMs;
+  host({ type: 'adjust', minutes: -1 });
+  assert.equal(s.timer.endsAt, null);
+  assert.equal(s.timer.remainingMs, initial - 60000);
+  host({ type: 'clock', op: 'start' });
+  const deadline = s.timer.endsAt!;
+  host({ type: 'adjust', minutes: 1 });
+  assert.equal(s.timer.endsAt, deadline + 60000);
+  host({ type: 'clock', op: 'pause' });
+  s.timer.remainingMs = 60000;
+  assert.throws(() => host({ type: 'adjust', minutes: -1 }), RuleError);
+  s.timer.remainingMs = 180 * 60000;
+  assert.throws(() => host({ type: 'adjust', minutes: 1 }), RuleError);
+  assert.equal(command.safeParse({ type: 'adjust', minutes: 5 }).success, false);
 });

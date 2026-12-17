@@ -15,7 +15,7 @@ createServer((req, res) => {
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+    "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
   );
   api(req, res, () => app(req, res));
 }).listen(port, process.env.HOST || '127.0.0.1', () => console.log('Poker Night · porta ' + port));

@@ -1,3 +1,4 @@
+import { PhotoPicker } from './ProfilePhoto';
 import { useState } from 'react';
 import {
   ArrowLeft,
@@ -21,6 +22,8 @@ export function Entrance({ view, send, sync, busy, setError }: ReturnType<typeof
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [focus, setFocus] = useState(false);
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [reading, setReading] = useState(false);
   const [recover, setRecover] = useState(false);
   const s = view?.state;
   function closeModal() {
@@ -110,14 +113,11 @@ export function Entrance({ view, send, sync, busy, setError }: ReturnType<typeof
                 Buy-in de {brl(s.buyIn)} · {chips(s.startingStack)} fichas
               </p>
               <div className="join-form">
-                {pending ? (
+                {pending?.pin ? (
                   <div className="flow">
                     <h2>
-                      {pending.name},{' '}
-                      {pending.pin
-                        ? 'mostre este número ao organizador'
-                        : 'sua inscrição está em análise.'}{' '}
-                      {pending.pin && <b className="gold">{pending.pin}</b>}
+                      {pending.name}, mostre este número ao organizador para trocar de celular.{' '}
+                      <b className="gold">{pending.pin}</b>
                     </h2>
                     <p>Aguardando confirmação do organizador. Esta tela atualiza sozinha.</p>
                     <button onClick={() => send({ type: 'cancel', id: pending.id })}>
@@ -131,7 +131,13 @@ export function Entrance({ view, send, sync, busy, setError }: ReturnType<typeof
                     className="flow"
                     onSubmit={(e) => {
                       e.preventDefault();
-                      void send({ type: 'join', name, recover: transfer });
+                      if (!reading)
+                        void send({
+                          type: 'join',
+                          name,
+                          recover: transfer,
+                          photo: !transfer && photo ? photo : undefined,
+                        });
                     }}
                   >
                     {view.notice && <p role="status">{view.notice}</p>}
@@ -147,8 +153,16 @@ export function Entrance({ view, send, sync, busy, setError }: ReturnType<typeof
                         onChange={(e) => setName(e.target.value)}
                       />
                     </label>
-                    <button className="primary big" disabled={busy}>
-                      {transfer ? 'Reconectar celular' : 'Solicitar inscrição'} <ArrowRight />
+                    {!transfer && (
+                      <PhotoPicker
+                        value={photo}
+                        onChange={setPhoto}
+                        busy={reading}
+                        setBusy={setReading}
+                      />
+                    )}
+                    <button className="primary big" disabled={busy || reading}>
+                      {transfer ? 'Reconectar celular' : 'Entrar no torneio'} <ArrowRight />
                     </button>
                     {s.registration && (
                       <button type="button" className="plain" onClick={() => setRecover(!recover)}>
@@ -203,7 +217,7 @@ export function Entrance({ view, send, sync, busy, setError }: ReturnType<typeof
           <div className="step">
             <Clock3 />
             <p>
-              Escolha seu nome e aguarde a aprovação. Acompanhe o relógio e os blinds no mesmo navegador.
+              Escolha seu nome e entre direto no torneio. Acompanhe o relógio e os blinds pelo celular.
             </p>
           </div>
           <div className="step">

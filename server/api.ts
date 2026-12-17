@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { z } from 'zod';
 import { command } from '../src/types';
-import { advance, apply, createRoom, present, RuleError, type Room } from './room';
+import { advance, apply, createRoom, migrateRegistrations, present, RuleError, type Room } from './room';
 
 const input = z.object({
   code: z.string().max(12).default(''),
@@ -30,7 +30,7 @@ export function createApi(dev = false) {
     renameSync(path + '.tmp', path);
     room = draft;
   }
-  if (!existsSync(path)) commit(room);
+  if (!existsSync(path) || migrateRegistrations(room, Date.now())) commit(room);
   const admins = new Map<string, number>();
   const attempts = new Map<string, number>();
   let minute = 0;
@@ -41,7 +41,8 @@ export function createApi(dev = false) {
   }
 
   return async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
-    if (req.url !== '/api/room') return next();
+    const avatar = req.url?.match(/^\/api\/avatar\/([a-f0-9-]{36})$/)?.[1];
+    if (req.url !== '/api/room' && !avatar) return next();
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Cache-Control', 'no-store');
     function reply(data: unknown, status = 200) {
@@ -49,6 +50,20 @@ export function createApi(dev = false) {
       res.end(JSON.stringify(data));
     }
     try {
+      const token = /(?:^|; *)poker=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
+      if (avatar) {
+        const user = hash(token || '').toString('hex');
+        const allowed =
+          (admins.get(user) ?? 0) > Date.now() ||
+          (!!room.links[user] && room.state.players.some((p) => p.photoId === avatar));
+        const data = room.photos?.[avatar];
+        if (!allowed || !data || req.method !== 'GET')
+          return reply({ error: 'Foto indisponível.' }, 404);
+        res.setHeader('Content-Type', 'image/jpeg');
+        res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+        res.end(Buffer.from(data, 'base64'));
+        return;
+      }
       if (
         req.method !== 'POST' ||
         req.headers['content-type'] !== 'application/json' ||
@@ -79,7 +94,6 @@ export function createApi(dev = false) {
         !password &&
         ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(remote) &&
         /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(req.headers.host || '');
-      const token = /(?:^|; *)poker=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
       const session = token || randomBytes(32).toString('hex');
       const user = hash(session).toString('hex');
       if (!token)
@@ -109,6 +123,8 @@ export function createApi(dev = false) {
       }
       if (action) {
         limit('write' + ip, 180);
+        if ((action.type === 'photo' || action.type === 'join') && action.photo)
+          limit('photo' + user, 12);
         if (!host && !room.links[user] && !code) throw new RuleError('Entre na sala novamente.');
         if (host && action.type !== 'decide' && revision !== room.revision)
           throw new RuleError('A sala mudou. Confira os dados e tente novamente.');

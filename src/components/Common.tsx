@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import spade from '../assets/spade.svg';
 import type { TournamentState, View } from '../types';
@@ -10,6 +10,7 @@ export type GameProps = {
   view: View;
   send: Send;
   offset: { current: number };
+  offline: boolean;
   logout: () => void;
 };
 
@@ -44,7 +45,10 @@ export function Modal({
       ref={ref}
       className={wide ? 'wide' : ''}
       aria-label={title}
-      onCancel={close}
+      onCancel={(e) => {
+        e.stopPropagation();
+        close();
+      }}
       onClick={(e) => {
         if (e.target === ref.current) close();
       }}
@@ -70,5 +74,48 @@ export function Suits() {
     <span className="suits" aria-hidden="true">
       ♠ <span>♥</span> ♣ <span>♦</span>
     </span>
+  );
+}
+
+// Native confirmation prompts can force browsers out of fullscreen.
+export function ConfirmButton({
+  children,
+  message,
+  onConfirm,
+  className,
+  label,
+}: {
+  children: ReactNode;
+  message?: string;
+  onConfirm: () => Promise<boolean>;
+  className?: string;
+  label?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        className={className}
+        aria-label={label}
+        onClick={() => (message ? setOpen(true) : void onConfirm())}
+      >
+        {children}
+      </button>
+      {open && (
+        <Modal title="Confirmar ação" close={() => setOpen(false)}>
+          <p>{message}</p>
+          <button
+            className="primary"
+            onClick={async () => {
+              if (await onConfirm()) setOpen(false);
+            }}
+          >
+            Confirmar
+          </button>
+          <button onClick={() => setOpen(false)}>Cancelar</button>
+        </Modal>
+      )}
+    </>
   );
 }

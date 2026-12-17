@@ -24,12 +24,21 @@ const levels = z
   .min(1)
   .max(100)
   .refine((ls) => ls.some((l) => l.kind === 'level') && new Set(ls.map((l) => l.id)).size === ls.length);
+const price = z
+  .number()
+  .min(0)
+  .max(1000000)
+  .refine((v) => Math.round(v * 100) / 100 === v);
+const photo = z
+  .string()
+  .max(48000)
+  .regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/);
 const settings = z.object({
   name: z.string().trim().min(1).max(48),
-  buyIn: amount,
-  rebuy25: amount,
-  rebuy50: amount,
-  addonPrice: amount,
+  buyIn: price,
+  rebuy25: price,
+  rebuy50: price,
+  addonPrice: price,
   startingStack: positive,
   chipRebuy25: positive,
   chipRebuy50: positive,
@@ -55,7 +64,8 @@ const legacy = settings.extend({
 });
 const product = z.enum(['rebuys25', 'rebuys50', 'addon']);
 export const command = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('join'), name, recover: z.boolean().optional() }),
+  z.object({ type: z.literal('join'), name, recover: z.boolean().optional(), photo: photo.optional() }),
+  z.object({ type: z.literal('photo'), photo: photo.nullable() }),
   z.object({ type: z.literal('request'), item: product }),
   z.object({ type: z.literal('cancel'), id }),
   z.object({ type: z.literal('decide'), id, accept: z.boolean() }),
@@ -65,11 +75,13 @@ export const command = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('player'),
     id,
+    by: id.optional(),
     op: z.enum(['eliminate', 'restore', 'remove', 'paid', 'unpaid']),
   }),
+  z.object({ type: z.literal('adjust'), minutes: z.union([z.literal(-1), z.literal(1)]) }),
   z.object({ type: z.literal('clock'), op: z.enum(['start', 'pause', 'reset']) }),
   z.object({ type: z.literal('goto'), index: amount }),
-  z.object({ type: z.literal('structure'), levels }),
+  z.object({ type: z.literal('structure'), levels, restart: z.boolean().optional() }),
   z.object({
     type: z.literal('toggle'),
     field: z.enum(['registration', 'rebuys', 'addons', 'finished']),
@@ -89,7 +101,7 @@ export const command = z.discriminatedUnion('type', [
 export type Command = z.infer<typeof command>;
 export type Item = z.infer<typeof product>;
 export type Settings = z.infer<typeof settings>;
-export type Player = z.infer<typeof player> & { paid?: number };
+export type Player = z.infer<typeof player> & { paid?: number; photoId?: string; knockedOutBy?: string };
 export type BlindLevel = z.infer<typeof level>;
 export type TournamentState = Settings & {
   players: Player[];
@@ -103,7 +115,11 @@ export type TournamentState = Settings & {
   percentages: number[];
 };
 export type Entry = { time: number; text: string };
-export type Ticket = { id: string; name: string; playerId?: string; item?: Item; pin?: string };
+export type Ticket = {
+  id: string;
+  name: string;
+  playerId: string;
+} & ({ item: Item; pin?: never } | { pin: string; item?: never });
 export type Archive = { time: number; state: TournamentState; history: Entry[] };
 export type View = {
   revision: number;

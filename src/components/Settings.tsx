@@ -2,11 +2,10 @@ import { useState } from 'react';
 import { Copy, Download, LogOut, Plus, Share2 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import type { Settings as Options } from '../types';
-import { brl } from '../utils/format';
-import { summary } from '../utils/game';
-import { type GameProps, Modal } from './Common';
+import { brl, inviteUrl } from '../utils/format';
+import { summary, total, cents } from '../utils/game';
+import { type GameProps, ConfirmButton, Modal } from './Common';
 import { exportCsv } from './Money';
-import { inviteUrl } from './Clock';
 
 export function Invite({ code, close }: { code: string; close: () => void }) {
   const url = inviteUrl(code);
@@ -45,25 +44,76 @@ export function Invite({ code, close }: { code: string; close: () => void }) {
   );
 }
 
-export function Settings({ s, send, logout, close }: GameProps & { close: () => void }) {
-  const [mode, setMode] = useState<'menu' | 'new' | 'edit'>('menu');
-  const [reuse, setReuse] = useState(true);
-  const [draft, setDraft] = useState<Options>(s);
-  const legacy = localStorage.getItem('gransenzala-poker-night-v1');
-  const pairs = [
-    ['Buy-in', 'buyIn', 'startingStack'],
-    ['Rebuy 1', 'rebuy25', 'chipRebuy25'],
-    ['Rebuy 2', 'rebuy50', 'chipRebuy50'],
-    ['Add-on', 'addonPrice', 'chipAddon'],
-  ] as const;
+export function FinishButton({
+  s,
+  send,
+  close,
+}: Pick<GameProps, 's' | 'send'> & { close?: () => void }) {
   const missingSeats = s.players.length > 0 && s.players.length < s.percentages.length;
   const finishMessage = missingSeats
     ? 'Há menos jogadores que prêmios. A parcela dos lugares vazios vai para o primeiro lugar. Encerrar mesmo assim?'
     : 'Encerrar o torneio e congelar o resultado?';
+  return (
+    <ConfirmButton
+      key={String(s.finished)}
+      message={s.finished ? 'Retomar este torneio?' : finishMessage}
+      onConfirm={async () => {
+        const done = await send({ type: 'toggle', field: 'finished' });
+        if (done) close?.();
+        return done;
+      }}
+    >
+      {s.finished ? 'Reabrir torneio' : 'Encerrar torneio'}
+    </ConfirmButton>
+  );
+}
+
+export function Settings({
+  s,
+  send,
+  logout,
+  close,
+  editPrices,
+}: GameProps & { close: () => void; editPrices: boolean }) {
+  const [mode, setMode] = useState<'menu' | 'new' | 'edit'>(editPrices ? 'edit' : 'menu');
+  const [reuse, setReuse] = useState(true);
+  const [draft, setDraft] = useState<Options>(() => {
+    const {
+      name,
+      buyIn,
+      startingStack,
+      rebuy25,
+      chipRebuy25,
+      rebuy50,
+      chipRebuy50,
+      addonPrice,
+      chipAddon,
+    } = s;
+    return {
+      name,
+      buyIn,
+      startingStack,
+      rebuy25,
+      chipRebuy25,
+      rebuy50,
+      chipRebuy50,
+      addonPrice,
+      chipAddon,
+    };
+  });
+  const [entry, setEntry] = useState(String(s.buyIn).replace('.', ','));
+  const projected = s.players.reduce((sum, p) => sum + cents(total(draft, p)), 0) / 100;
+  const pool = summary(s).pool;
+  const legacy = localStorage.getItem('gransenzala-poker-night-v1');
+  const pairs = [
+    ['Rebuy 1', 'rebuy25', 'chipRebuy25'],
+    ['Rebuy 2', 'rebuy50', 'chipRebuy50'],
+    ['Add-on', 'addonPrice', 'chipAddon'],
+  ] as const;
   const creating = mode === 'new';
   return (
     <Modal
-      title={creating ? 'Novo torneio' : mode === 'edit' ? 'Editar torneio' : 'Configurações'}
+      title={creating ? 'Novo torneio' : mode === 'edit' ? 'Buy-in e fichas' : 'Configurações'}
       close={close}
     >
       {mode === 'menu' ? (
@@ -78,6 +128,7 @@ export function Settings({ s, send, logout, close }: GameProps & { close: () => 
                     checked={s[field]}
                     onChange={() => {
                       if (
+                        field === 'registration' ||
                         !s[field] ||
                         confirm('Bloquear e cancelar os pedidos pendentes desta categoria?')
                       )
@@ -86,20 +137,12 @@ export function Settings({ s, send, logout, close }: GameProps & { close: () => 
                   />
                 </label>
               ))}
-              <button onClick={() => setMode('edit')}>Nome, valores e fichas</button>
+              <button onClick={() => setMode('edit')}>
+                Buy-in de {brl(s.buyIn)} · Valores e fichas
+              </button>
             </>
           )}
-          <button
-            onClick={async () => {
-              if (
-                confirm(s.finished ? 'Retomar este torneio?' : finishMessage) &&
-                (await send({ type: 'toggle', field: 'finished' }))
-              )
-                close();
-            }}
-          >
-            {s.finished ? 'Reabrir torneio' : 'Encerrar torneio'}
-          </button>
+          <FinishButton s={s} send={send} close={close} />
           <button className="primary" onClick={() => setMode('new')}>
             <Plus /> Novo torneio
           </button>
@@ -130,7 +173,14 @@ export function Settings({ s, send, logout, close }: GameProps & { close: () => 
             if (
               creating
                 ? confirm('Arquivar o torneio atual e criar uma sala vazia com outro código?')
-                : !s.players.length || confirm('Recalcular todos os lançamentos usando estes valores?')
+                : !s.players.length ||
+                  confirm(
+                    'Aplicar os valores a todos os jogadores? A premiação passa de ' +
+                      brl(pool) +
+                      ' para ' +
+                      brl(projected) +
+                      '. Os pagamentos registrados serão mantidos.',
+                  )
             ) {
               if (
                 await send(
@@ -152,6 +202,55 @@ export function Settings({ s, send, logout, close }: GameProps & { close: () => 
               onChange={(e) => setDraft({ ...draft, name: e.target.value })}
             />
           </label>
+          <div className="entry-price">
+            <div className="row">
+              <label>
+                Buy-in (R$)
+                <input
+                  required
+                  inputMode="decimal"
+                  pattern="[0-9]+([.,][0-9]{1,2})?"
+                  maxLength={10}
+                  title="Use até duas casas decimais"
+                  value={entry}
+                  onFocus={(e) => e.target.select()}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setEntry(value);
+                    setDraft({ ...draft, buyIn: Number(value.replace(',', '.')) || 0 });
+                  }}
+                />
+              </label>
+              <label>
+                Fichas iniciais
+                <input
+                  type="number"
+                  required
+                  min="1"
+                  max="1000000"
+                  inputMode="numeric"
+                  value={draft.startingStack || ''}
+                  onChange={(e) => setDraft({ ...draft, startingStack: +e.target.value })}
+                />
+              </label>
+            </div>
+            {draft.buyIn > 1000000 && <small className="red">O limite é R$ 1.000.000.</small>}
+            <div className="quick-prices">
+              {[20, 30, 50, 100].map((price) => (
+                <button
+                  type="button"
+                  key={price}
+                  aria-pressed={draft.buyIn === price}
+                  onClick={() => {
+                    setEntry(String(price));
+                    setDraft({ ...draft, buyIn: price });
+                  }}
+                >
+                  R$ {price}
+                </button>
+              ))}
+            </div>
+          </div>
           {pairs.map(([label, cost, chips]) => (
             <div className="row" key={cost}>
               <label>
@@ -159,6 +258,10 @@ export function Settings({ s, send, logout, close }: GameProps & { close: () => 
                 <input
                   type="number"
                   min={0}
+                  step="0.01"
+                  max="1000000"
+                  inputMode="decimal"
+                  onFocus={(e) => e.target.select()}
                   required
                   value={draft[cost]}
                   onChange={(e) => setDraft({ ...draft, [cost]: +e.target.value })}
@@ -182,9 +285,24 @@ export function Settings({ s, send, logout, close }: GameProps & { close: () => 
               Manter blinds e divisão de prêmios
             </label>
           ) : (
-            <p>Os valores se aplicam também aos lançamentos já feitos.</p>
+            s.players.length > 0 && (
+              <div className="notice">
+                <div className="row">
+                  Premiação{' '}
+                  <strong>
+                    {brl(pool)} → {brl(projected)}
+                  </strong>
+                </div>
+                <small>
+                  Os novos valores valem para todos os lançamentos. Os pagamentos já registrados serão
+                  mantidos.
+                </small>
+              </div>
+            )
           )}
-          <button className="primary">{creating ? 'Criar sala' : 'Salvar alterações'}</button>
+          <button className="primary" disabled={draft.buyIn > 1000000}>
+            {creating ? 'Criar sala' : 'Salvar alterações'}
+          </button>
         </form>
       )}
     </Modal>

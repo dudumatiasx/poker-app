@@ -12,13 +12,33 @@ export function describe(s: Settings, item: Item) {
   const p = products(s)[item];
   return p.label + ' de ' + brl(p.price);
 }
+export function cents(value: number) {
+  return Math.round(value * 100);
+}
 export function total(s: Settings, p: Player) {
   return (
-    Number(p.boughtIn) * s.buyIn +
-    p.rebuys25 * s.rebuy25 +
-    p.rebuys50 * s.rebuy50 +
-    Number(p.addon) * s.addonPrice
+    (Number(p.boughtIn) * cents(s.buyIn) +
+      p.rebuys25 * cents(s.rebuy25) +
+      p.rebuys50 * cents(s.rebuy50) +
+      Number(p.addon) * cents(s.addonPrice)) /
+    100
   );
+}
+export function balance(s: Settings, p: Player) {
+  return (cents(total(s, p)) - cents(p.paid ?? 0)) / 100;
+}
+
+// Round the cumulative amounts so all prize cents are accounted for.
+export function prizes(pool: number, split: number[]) {
+  let percent = 0,
+    assigned = 0;
+  return split.map((part) => {
+    percent += part;
+    const next = Math.round((cents(pool) * percent) / 100);
+    const prize = (next - assigned) / 100;
+    assigned = next;
+    return prize;
+  });
 }
 export function stack(s: Settings, p: Player) {
   return (
@@ -31,8 +51,13 @@ export function stack(s: Settings, p: Player) {
 export function summary(s: TournamentState) {
   const sum = (f: (p: Player) => number) => s.players.reduce((a, p) => a + f(p), 0);
   const active = sum((p) => +p.active);
-  const pool = sum((p) => total(s, p));
+  const pool = sum((p) => cents(total(s, p))) / 100;
   const issued = sum((p) => stack(s, p));
+  const knockouts = new Map<string, number>();
+  for (const p of s.players) {
+    if (!p.active && p.knockedOutBy)
+      knockouts.set(p.knockedOutBy, (knockouts.get(p.knockedOutBy) ?? 0) + 1);
+  }
   const ranking = [...s.players].sort(
     (a, b) => (b.eliminatedAt ?? Infinity) - (a.eliminatedAt ?? Infinity),
   );
@@ -42,8 +67,9 @@ export function summary(s: TournamentState) {
     issued,
     average: active ? Math.round(issued / active) : 0,
     ranking,
+    knockouts,
     entries: sum((p) => +p.boughtIn),
-    paid: sum((p) => p.paid ?? 0),
+    paid: sum((p) => cents(p.paid ?? 0)) / 100,
     small: sum((p) => p.rebuys25),
     big: sum((p) => p.rebuys50),
     addons: sum((p) => +p.addon),

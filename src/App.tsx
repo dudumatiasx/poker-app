@@ -23,6 +23,7 @@ export default function App() {
           view={view}
           send={send}
           offset={offset}
+          offline={offline}
           logout={() => void sync({ logout: true })}
         />
       ) : (

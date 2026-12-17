@@ -34,15 +34,25 @@ Preencha as duas variáveis do `.env`. Rode `docker compose -f compose.yaml -f p
 
 ## Noite de poker
 
-1. Em **Configurações**, ajuste nome, valores e fichas. Os padrões são buy-in de R$ 50 com 3.000 fichas, dois rebuys de R$ 25 e R$ 50 e um único add-on de R$ 50 por jogador. Os preços são valores inteiros em reais. Alterar preços durante o jogo recalcula o histórico financeiro da partida.
-2. Em **Blinds**, confira os 17 níveis e o intervalo. Salvar a estrutura reinicia o nível atual em pausa. **Ver premiação** permite escolher até dez posições e percentuais inteiros que somem 100%.
-3. Compartilhe **Convidar**. Quem abrir o link já cai no cadastro. Na página inicial também é possível digitar o código da sala. Cada pessoa escolhe o próprio nome e aguarda aprovação. O organizador pode incluir quem estiver sem celular em **Adicionar**.
+1. Na **Mesa**, toque em **Buy-in** para editar nome, preços e fichas. Escolha um atalho ou digite o valor com até duas casas decimais, por exemplo 37,50. A entrada padrão é R$ 50 com 3.000 fichas. Se já houver inscrições, confira a prévia da premiação. Alterar os valores recalcula todos os lançamentos e mantém os pagamentos recebidos. Em **Ver premiação**, defina até dez posições com percentuais inteiros que somem 100%.
+2. Em **Blinds → Montar blinds**, escolha Turbo, Clássico ou Longo e ajuste o small blind inicial, a quantidade de níveis, os minutos por nível e as pausas. Use 0 na frequência para jogar sem pausas. Confira o tempo total e a prévia. Aplicar o modelo volta ao primeiro nível em pausa. Para preservar sua estrutura, use **Editar níveis**. Você pode reordenar as etapas ou aplicar uma duração a todos os níveis sem mexer nas pausas. Editar níveis futuros preserva o relógio atual. Mudar a duração do nível atual reinicia esse nível em pausa.
+3. Compartilhe **Convidar**. O jogador abre o link ou digita o código, escolhe o nome e, se quiser, adiciona uma foto. O celular envia só uma miniatura quadrada. Com as inscrições abertas, **Entrar no torneio** inclui o jogador e o buy-in imediatamente, sem aprovação. A foto fica visível aos participantes. Toque na câmera ao lado do seu nome para trocar ou remover a foto. As fotos ficam na partida atual e são descartadas ao criar outra sala. O organizador pode incluir quem estiver sem celular em **Adicionar**.
 4. Inicie o relógio e use **Modo TV** na tela grande. Se preferir, abra o painel em outro aparelho para aprovar pedidos. A atualização acontece a cada 1,5 segundo com a aba visível. O relógio usa o prazo registrado no servidor, inclusive depois de suspender a tela.
-5. Aprove entradas e pedidos de fichas ao entregar as fichas. Pedidos pendentes ficam fora da premiação. **Receber** registra a quitação do saldo do jogador. Um novo rebuy gera um novo saldo. O dinheiro é acertado fora do app. Para corrigir lançamentos ou eliminar e reativar jogadores, use o menu de três pontos. Excluir o cadastro também retira os valores do total.
+5. Aprove os pedidos de rebuy e add-on ao entregar as fichas. Pedidos pendentes ficam fora da premiação. **Receber** registra a quitação do saldo do jogador. Um novo rebuy gera um novo saldo. O dinheiro é acertado fora do app. Para corrigir lançamentos ou eliminar e reativar jogadores, use o menu de três pontos. Excluir o cadastro também retira os valores do total.
 6. Feche inscrições, rebuys ou add-ons nas configurações quando quiser. O bloqueio cancela pedidos pendentes daquela categoria. O intervalo não altera essas opções automaticamente.
 7. Para trocar de celular, abra o convite e use **Já estou inscrito** com o mesmo nome. Compare os quatro dígitos na tela do jogador com o pedido antes de autorizar. A aprovação transfere o acesso e preserva a conta.
 8. Elimine os jogadores na ordem de saída para obter a classificação. Com um único ativo, **Encerrar torneio** registra o campeão. Se houver mais prêmios do que inscritos, o app avisa antes de atribuir a parcela das vagas vazias ao primeiro lugar. É possível reabrir o torneio ou acertar pagamentos depois de encerrar.
 9. Exporte o CSV e use **Novo torneio** para arquivar a partida e gerar outro código. Os arquivos e os registros ficam em **Histórico**.
+
+### Modo TV
+
+O placar mostra fotos, rebuys, add-on, posição de saída e o total investido de cada pessoa. Valores a receber ficam no painel do organizador. A lista troca de página a cada oito segundos se faltar espaço. As setas pausam o rodízio. Use o botão entre elas para retomar.
+
+- Abra a TV com a conta do organizador para ajustar o tempo em um minuto, atender pedidos ou selecionar um jogador para lançar fichas, eliminar ou reativar. Se a tela ficar ao alcance dos convidados, use uma sessão de jogador para ter um placar sem comandos de organização.
+- Ao eliminar, selecione quem levou as fichas para contar um KO. O campo é opcional. Reativar o jogador desfaz esse KO. A TV destaca quem mais eliminou, quem mais fez rebuys e o duelo final.
+- **Zoeira** liga as piadas, a carta de eliminação e a risada neste navegador. O botão de som controla o áudio separadamente. O relógio segue rodando durante as animações. O organizador pode usar **Desfazer** nos cinco segundos da carta ou reativar o jogador pela lista depois.
+- Com apenas um jogador restante, confirme **Encerrar torneio** para exibir a foto do campeão e o prêmio. O navegador tenta manter a tela acordada enquanto o modo TV estiver aberto.
+
 
 Cada navegador guarda um cookie de acesso do jogador por até 30 dias. A sessão do organizador dura até 24 horas ou até o processo reiniciar. Se também jogar, o organizador pode abrir o convite no próprio celular. O endereço `/?organizar` leva de volta ao painel. Somente o organizador vê os pagamentos dos demais e o histórico administrativo.
 
@@ -50,7 +60,7 @@ Cada navegador guarda um cookie de acesso do jogador por até 30 dias. A sessão
 
 O app usa um único processo Node.js e grava o estado completo no arquivo `/data/room.json` do volume Docker `poker`. A escrita usa um arquivo temporário e troca atômica. Mantenha uma réplica e preserve o volume nas atualizações. Não use `docker compose down -v` se precisar manter os dados.
 
-Para guardar uma cópia, execute na pasta do projeto e transfira o backup para um local privado. O arquivo contém nomes, registros e dados de sessão.
+Para guardar uma cópia, execute na pasta do projeto e transfira o backup para um local privado. O arquivo contém nomes, fotos da partida atual, registros e dados de sessão.
 
 ```bash
 mkdir -p data

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Award, ChevronRight, Coins, Layers3, RefreshCw, Trophy, Users } from 'lucide-react';
 import { brl, chips } from '../utils/format';
-import { summary, total, prizeSplit } from '../utils/game';
+import { summary, total, prizeSplit, prizes, balance } from '../utils/game';
 import type { TournamentState } from '../types';
 import { Modal, type GameProps } from './Common';
 
@@ -69,6 +69,7 @@ function PrizeModal({ s, view, send, close }: GameProps & { close: () => void })
   const edit = host && !s.finished;
   const [split, setSplit] = useState(prizeSplit(s));
   const { pool, entries, small, big, addons, paid, issued, active, ranking } = summary(s);
+  const payouts = prizes(pool, split);
   const sum = split.reduce((a, v) => a + v, 0);
   return (
     <Modal title="Premiação" close={close}>
@@ -139,7 +140,7 @@ function PrizeModal({ s, view, send, close }: GameProps & { close: () => void })
             )}
             %
           </div>
-          <b>{brl((pool * v) / 100)}</b>
+          <b>{brl(payouts[i])}</b>
         </div>
       ))}
       {s.finished && split.length < s.percentages.length && (
@@ -165,7 +166,7 @@ function PrizeModal({ s, view, send, close }: GameProps & { close: () => void })
 
 export function exportCsv(s: TournamentState) {
   const { ranking, active, pool } = summary(s);
-  const split = prizeSplit(s);
+  const payouts = prizes(pool, prizeSplit(s));
   const rows = [
     [
       'Jogador',
@@ -190,8 +191,8 @@ export function exportCsv(s: TournamentState) {
         p.addon ? s.addonPrice : 0,
         total(s, p),
         p.paid || 0,
-        total(s, p) - (p.paid || 0),
-        ranked ? (((split[i] || 0) * pool) / 100).toFixed(2).replace('.', ',') : '',
+        balance(s, p),
+        ranked ? payouts[i] || 0 : '',
       ];
     }),
   ];
@@ -200,6 +201,7 @@ export function exportCsv(s: TournamentState) {
       row
         .map((value) => {
           const str = String(value);
+          if (typeof value === 'number') return str.replace('.', ',');
           return (
             '"' +
             (typeof value === 'string' && /^[=+@-]/.test(str) ? "'" : '') +

@@ -1,4 +1,5 @@
 import { randomInt, randomUUID } from 'node:crypto';
+import jpeg from 'jpeg-js';
 import { initialState } from '../src/data/initial';
 import { available, describe, total } from '../src/utils/game';
 import { brl } from '../src/utils/format';
@@ -13,6 +14,7 @@ export type Room = {
   queue: (Ticket & { owner: string })[];
   links: Record<string, string>;
   notices: Record<string, string>;
+  photos?: Record<string, string>;
 };
 
 export function createRoom(): Room {
@@ -24,6 +26,7 @@ export function createRoom(): Room {
     queue: [],
     links: {},
     notices: {},
+    photos: {},
     history: [],
     archives: [],
   };
@@ -103,6 +106,24 @@ function add(s: TournamentState, name: string) {
   s.players.push(player);
   return player;
 }
+// Only IDs go into the polling response. Keep the small JPEGs in the private room backup.
+function savePhoto(r: Room, data: string) {
+  try {
+    const image = jpeg.decode(Buffer.from(data.split(',')[1], 'base64'), {
+      maxResolutionInMP: 0.04,
+      maxMemoryUsageInMB: 8,
+      tolerantDecoding: false,
+    });
+    if (image.width !== 160 || image.height !== 160) throw Error();
+    const id = randomUUID();
+    const { width, height, data: pixels } = image;
+    (r.photos ??= {})[id] = jpeg.encode({ width, height, data: pixels }, 80).data.toString('base64');
+    return id;
+  } catch {
+    throw new RuleError('Foto inválida. Escolha outra imagem.');
+  }
+}
+
 function buy(s: TournamentState, p: Player, item: Item) {
   check(available(s, p, item), 'Este pedido não está disponível.');
   if (item === 'addon') p.addon = true;
@@ -112,11 +133,46 @@ function normalized(name: string) {
   return name.normalize('NFD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').toLowerCase();
 }
 function taken(r: Room, name: string, except?: string) {
-  const same = (p: { name: string }) => normalized(p.name) === normalized(name);
-  return (
-    r.state.players.some((p) => p.id !== except && same(p)) || r.queue.some((t) => !t.item && same(t))
-  );
+  return r.state.players.some((p) => p.id !== except && normalized(p.name) === normalized(name));
 }
+
+function enroll(r: Room, user: string, name: string, now: number, photoId?: string) {
+  const player = add(r.state, name);
+  player.photoId = photoId;
+  r.links[user] = player.id;
+  delete r.notices[user];
+  log(r, now, name + ' · Entrada de ' + brl(r.state.buyIn));
+}
+
+// Older room files may still contain sign-ups mixed in with purchases and transfers.
+export function migrateRegistrations(r: Room, now: number) {
+  const previous: Array<{
+    id: string;
+    owner: string;
+    name: string;
+    playerId?: string;
+    photoId?: string;
+  }> = r.queue;
+  const pending = previous.filter((t) => !t.playerId);
+  if (!pending.length) return false;
+  r.queue = r.queue.filter((t) => t.playerId);
+  for (const t of pending) {
+    if (
+      !r.state.finished &&
+      r.state.registration &&
+      !r.links[t.owner] &&
+      !taken(r, t.name) &&
+      r.state.players.length < 100
+    ) {
+      enroll(r, t.owner, t.name, now, t.photoId);
+    } else {
+      r.notices[t.owner] = 'Não foi possível concluir sua inscrição. Confira a sala e tente novamente.';
+    }
+  }
+  r.revision++;
+  return true;
+}
+
 function dismiss(r: Room, condition: (ticket: Ticket) => boolean) {
   r.queue = r.queue.filter((t) => {
     if (!condition(t)) return true;
@@ -134,38 +190,50 @@ export function apply(r: Room, user: string, host: boolean, a: Command, now: num
     check(p, 'Jogador não encontrado.');
     return p;
   };
-  check(host || ['join', 'request', 'cancel'].includes(a.type), 'Apenas o organizador pode fazer isso.');
+  check(
+    host || ['join', 'request', 'cancel', 'photo'].includes(a.type),
+    'Apenas o organizador pode fazer isso.',
+  );
   check(
     !s.finished ||
-      ['toggle', 'new', 'import'].includes(a.type) ||
+      ['toggle', 'new', 'import', 'photo'].includes(a.type) ||
       (a.type === 'player' && ['paid', 'unpaid'].includes(a.op)),
     'Torneio encerrado.',
   );
   switch (a.type) {
+    case 'photo': {
+      const p = find(r.links[user]);
+      p.photoId = a.photo ? savePhoto(r, a.photo) : undefined;
+      break;
+    }
     case 'join':
     case 'request': {
       check(!r.queue.some((t) => t.owner === user), 'Você já tem um pedido pendente.');
+      if (a.type === 'join') {
+        check(!r.links[user], 'Você já está inscrito.');
+        if (!a.recover) {
+          check(s.registration, 'Inscrições fechadas.');
+          check(
+            !taken(r, a.name),
+            'Esse nome já está na sala. Se é você, toque em “Já estou inscrito”.',
+          );
+          check(s.players.length < 100, 'Sala cheia.');
+          enroll(r, user, a.name, now, a.photo ? savePhoto(r, a.photo) : undefined);
+          break;
+        }
+      }
       check(r.queue.length < 100, 'Muitos pedidos. Tente novamente em instantes.');
       const ticket = { id: randomUUID(), owner: user };
       if (a.type === 'join') {
-        check(!r.links[user], 'Você já está inscrito.');
-        if (a.recover) {
-          const player = s.players.find((p) => normalized(p.name) === normalized(a.name));
-          check(player, 'Cadastro não encontrado. Confira o nome usado na inscrição.');
-          check(!r.queue.some((t) => t.playerId === player.id), 'Já há um pedido para este jogador.');
-          r.queue.push({
-            ...ticket,
-            name: player.name,
-            playerId: player.id,
-            pin: String(randomInt(1000, 10000)),
-          });
-          delete r.notices[user];
-          break;
-        }
-        check(s.registration, 'Inscrições fechadas.');
-        check(!taken(r, a.name), 'Esse nome já está na sala. Use outro nome ou fale com o organizador.');
-        check(s.players.length < 100, 'Sala cheia.');
-        r.queue.push({ ...ticket, name: a.name });
+        const player = s.players.find((p) => normalized(p.name) === normalized(a.name));
+        check(player, 'Cadastro não encontrado. Confira o nome usado na inscrição.');
+        check(!r.queue.some((t) => t.playerId === player.id), 'Já há um pedido para este jogador.');
+        r.queue.push({
+          ...ticket,
+          name: player.name,
+          playerId: player.id,
+          pin: String(randomInt(1000, 10000)),
+        });
       } else {
         const p = find(r.links[user]);
         check(available(s, p, a.item), 'Este pedido não está disponível.');
@@ -184,10 +252,10 @@ export function apply(r: Room, user: string, host: boolean, a: Command, now: num
     case 'decide': {
       const t = r.queue.find((t) => t.id === a.id);
       check(t, 'Pedido já resolvido.');
-      const label = t.item ? describe(s, t.item) : t.pin ? 'Reconexão' : 'Inscrição';
+      const label = t.item ? describe(s, t.item) : 'Reconexão';
       if (a.accept) {
-        if (t.item) buy(s, find(t.playerId!), t.item);
-        else if (t.pin && t.playerId) {
+        if (t.item) buy(s, find(t.playerId), t.item);
+        else {
           for (const [key, id] of Object.entries(r.links))
             if (id === t.playerId) {
               delete r.links[key];
@@ -195,14 +263,11 @@ export function apply(r: Room, user: string, host: boolean, a: Command, now: num
             }
           dismiss(r, (q) => q.id !== t.id && q.playerId === t.playerId);
           r.links[t.owner] = t.playerId;
-        } else {
-          check(s.registration, 'Inscrições fechadas.');
-          r.links[t.owner] = add(s, t.name).id;
         }
       }
       const status = a.accept ? 'aprovado' : 'recusado';
       r.notices[t.owner] = label + ' ' + (t.item ? status : status.slice(0, -1) + 'a') + '.';
-      record(t.name + ' · ' + r.notices[t.owner] + (!t.playerId && a.accept ? ' ' + brl(s.buyIn) : ''));
+      record(t.name + ' · ' + r.notices[t.owner]);
       r.queue = r.queue.filter((q) => q.id !== t.id);
       break;
     }
@@ -244,10 +309,17 @@ export function apply(r: Room, user: string, host: boolean, a: Command, now: num
         record(p.name + ' · Total recebido atualizado para ' + brl(p.paid));
       } else if (a.op === 'eliminate' || a.op === 'restore') {
         check(p.active === (a.op === 'eliminate'), 'O jogador já está nesse estado.');
+        const by = a.op === 'eliminate' && a.by ? find(a.by) : undefined;
+        check(!by || (by.active && by.id !== p.id), 'Escolha outro jogador que esteja em jogo.');
         p.active = !p.active;
         p.eliminatedAt = p.active ? undefined : now;
+        p.knockedOutBy = by?.id;
         dismiss(r, (t) => t.playerId === p.id);
-        record(p.name + (p.active ? ' voltou ao jogo' : ' saiu do jogo'));
+        record(
+          by
+            ? by.name + ' eliminou ' + p.name
+            : p.name + (p.active ? ' voltou ao jogo' : ' saiu do jogo'),
+        );
       } else {
         dismiss(r, (t) => t.playerId === p.id);
         for (const [key, id] of Object.entries(r.links))
@@ -256,8 +328,21 @@ export function apply(r: Room, user: string, host: boolean, a: Command, now: num
             r.notices[key] = 'O organizador removeu seu cadastro.';
           }
         s.players = s.players.filter((player) => player.id !== p.id);
+        for (const other of s.players) if (other.knockedOutBy === p.id) delete other.knockedOutBy;
         record(p.name + ' · Cadastro removido · ' + brl(total(s, p)));
       }
+      break;
+    }
+    case 'adjust': {
+      const running = s.timer.endsAt !== null;
+      const remaining = running ? s.timer.endsAt! - now : s.timer.remainingMs;
+      const adjusted = remaining + a.minutes * 60000;
+      check(
+        adjusted > 0 && adjusted <= 180 * 60000,
+        'O tempo restante deve ficar entre 1 segundo e 180 minutos.',
+      );
+      s.timer = { remainingMs: adjusted, endsAt: running ? now + adjusted : null };
+      record('Relógio · ' + (a.minutes > 0 ? '+1' : '−1') + ' minuto');
       break;
     }
     case 'clock':
@@ -275,12 +360,18 @@ export function apply(r: Room, user: string, host: boolean, a: Command, now: num
     case 'structure': {
       const running = a.type === 'goto' && !!s.timer.endsAt;
       if (a.type === 'structure') {
-        const current = s.blinds[s.currentLevel].id;
+        const current = s.blinds[s.currentLevel];
         s.blinds = a.levels;
-        s.currentLevel = Math.max(
-          0,
-          s.blinds.findIndex((l) => l.id === current),
-        );
+        const index = a.restart ? -1 : s.blinds.findIndex((l) => l.id === current.id);
+        s.currentLevel = Math.max(0, index);
+        if (
+          index >= 0 &&
+          s.blinds[index].durationMinutes === current.durationMinutes &&
+          s.blinds[index].kind === current.kind
+        ) {
+          record('Blinds editados · ' + s.blinds[index].label);
+          break;
+        }
       } else {
         check(s.blinds[a.index], 'Nível inválido.');
         s.currentLevel = a.index;
@@ -299,14 +390,8 @@ export function apply(r: Room, user: string, host: boolean, a: Command, now: num
       } else {
         const field = a.field;
         const title = { registration: 'Inscrições', rebuys: 'Rebuys', addons: 'Add-ons' }[field];
-        if (!s[field])
-          dismiss(r, (t) =>
-            !t.item
-              ? !t.pin && field === 'registration'
-              : t.item === 'addon'
-                ? field === 'addons'
-                : field === 'rebuys',
-          );
+        if (!s[field] && field !== 'registration')
+          dismiss(r, (t) => !!t.item && (t.item === 'addon' ? field === 'addons' : field === 'rebuys'));
         record(
           title +
             (field === 'registration'
@@ -326,13 +411,18 @@ export function apply(r: Room, user: string, host: boolean, a: Command, now: num
       break;
     case 'configure':
       check(!r.queue.length, 'Resolva os pedidos antes de alterar as configurações.');
+      record(
+        s.buyIn === a.settings.buyIn
+          ? 'Configurações atualizadas'
+          : 'Buy-in · ' + brl(s.buyIn) + ' → ' + brl(a.settings.buyIn),
+      );
       Object.assign(s, a.settings);
-      record('Configurações atualizadas');
       break;
     case 'import':
     case 'new': {
       check(!r.queue.length, 'Resolva os pedidos antes de trocar de torneio.');
       pause(s, now);
+      for (const p of s.players) delete p.photoId;
       if (s.players.length || r.history.length)
         r.archives.unshift({ time: now, state: s, history: r.history });
       const next = createRoom();
@@ -359,6 +449,10 @@ export function apply(r: Room, user: string, host: boolean, a: Command, now: num
       record(a.type === 'new' ? 'Novo torneio' : 'Torneio importado');
       break;
     }
+  }
+  if (r.photos) {
+    const used = new Set(r.state.players.map((v) => v.photoId));
+    for (const id of Object.keys(r.photos)) if (!used.has(id)) delete r.photos[id];
   }
   r.revision++;
 }

@@ -1,5 +1,7 @@
+import { BlindBuilder } from './BlindBuilder';
+import { scheduleTime } from '../utils/blinds';
 import { useState } from 'react';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Trash2, WandSparkles, ArrowUp, ArrowDown } from 'lucide-react';
 import type { BlindLevel } from '../types';
 import { blinds } from '../utils/game';
 import { chips } from '../utils/format';
@@ -8,6 +10,17 @@ import type { GameProps } from './Common';
 export function Structure({ s, view, send }: GameProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(s.blinds);
+  const [builder, setBuilder] = useState(false);
+  const [restart, setRestart] = useState(false);
+  const [minutes, setMinutes] = useState(20);
+  const current = s.blinds[s.currentLevel];
+  const match = draft.find((l) => l.id === current.id);
+  const reset = restart || !match || current.durationMinutes !== match.durationMinutes;
+  function move(i: number, delta: number) {
+    const next = [...draft];
+    next.splice(i + delta, 0, ...next.splice(i, 1));
+    setDraft(next);
+  }
   const edit = view.role === 'host' && !s.finished;
   const update = (i: number, patch: Partial<BlindLevel>) =>
     setDraft(draft.map((l, j) => (j === i ? { ...l, ...patch } : l)));
@@ -31,40 +44,88 @@ export function Structure({ s, view, send }: GameProps) {
   };
   return (
     <div className="flow">
-      <section className="panel row legend">
-        <h2>Fichas</h2>
-        <div className="cluster">
-          {[25, 100, 500, 1000].map((v) => (
-            <span key={v}>{chips(v)}</span>
-          ))}
-        </div>
-      </section>
       <section className="panel flow">
-        <div className="row">
-          <h2>Estrutura de blinds</h2>
+        <div className="row structure-head">
+          <div>
+            <h2>Estrutura de blinds</h2>
+            <small>
+              {(editing ? draft : s.blinds).filter((l) => l.kind === 'level').length} níveis ·{' '}
+              {scheduleTime(editing ? draft : s.blinds)} no total
+            </small>
+          </div>
           {!editing && edit && (
-            <button
-              onClick={() => {
-                setDraft(s.blinds);
-                setEditing(true);
-              }}
-            >
-              <Pencil /> Editar
-            </button>
+            <div className="cluster">
+              <button
+                onClick={() => {
+                  setDraft(s.blinds);
+                  setRestart(false);
+                  setEditing(true);
+                  setMinutes(s.blinds.find((l) => l.kind === 'level')!.durationMinutes);
+                }}
+              >
+                <Pencil /> Editar níveis
+              </button>
+              <button className="primary" onClick={() => setBuilder(true)}>
+                <WandSparkles /> Montar blinds
+              </button>
+            </div>
           )}
         </div>
+        {builder && (
+          <BlindBuilder
+            send={send}
+            close={() => setBuilder(false)}
+            customize={(levels) => {
+              setDraft(levels);
+              setMinutes(levels[0].durationMinutes);
+              setRestart(true);
+              setEditing(true);
+              setBuilder(false);
+            }}
+          />
+        )}
         {editing ? (
           <form
             className="flow"
             onSubmit={async (e) => {
               e.preventDefault();
               if (
-                confirm('Salvar a estrutura e reiniciar o nível atual em pausa?') &&
-                (await send({ type: 'structure', levels: draft }))
+                (!reset ||
+                  confirm(
+                    restart || !match
+                      ? 'Voltar ao nível 1 com o relógio pausado?'
+                      : 'Reiniciar o nível atual com o relógio pausado?',
+                  )) &&
+                (await send({ type: 'structure', levels: draft, restart }))
               )
                 setEditing(false);
             }}
           >
+            <div className="batch-time">
+              <label>
+                Minutos por nível
+                <input
+                  type="number"
+                  min="1"
+                  max="180"
+                  value={minutes || ''}
+                  inputMode="numeric"
+                  onChange={(e) => setMinutes(+e.target.value)}
+                />
+              </label>
+              <button
+                type="button"
+                disabled={!Number.isInteger(minutes) || minutes < 1 || minutes > 180}
+                onClick={() =>
+                  setDraft(
+                    draft.map((l) => (l.kind === 'break' ? l : { ...l, durationMinutes: minutes })),
+                  )
+                }
+              >
+                Aplicar a todos
+              </button>
+              <small>Os intervalos mantêm a duração original.</small>
+            </div>
             {draft.map((l, i) => (
               <div className="level-edit" key={l.id}>
                 <label>
@@ -111,6 +172,26 @@ export function Structure({ s, view, send }: GameProps) {
                     onChange={(e) => update(i, { durationMinutes: +e.target.value })}
                   />
                 </label>
+                <div className="move-level">
+                  <button
+                    type="button"
+                    className="icon"
+                    aria-label={'Subir ' + l.label}
+                    disabled={!i}
+                    onClick={() => move(i, -1)}
+                  >
+                    <ArrowUp />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon"
+                    aria-label={'Descer ' + l.label}
+                    disabled={i === draft.length - 1}
+                    onClick={() => move(i, 1)}
+                  >
+                    <ArrowDown />
+                  </button>
+                </div>
                 <button
                   type="button"
                   aria-label={'Excluir ' + l.label}
@@ -122,14 +203,14 @@ export function Structure({ s, view, send }: GameProps) {
               </div>
             ))}
             <div className="cluster">
-              <button type="button" onClick={() => add('level')}>
+              <button type="button" disabled={draft.length >= 100} onClick={() => add('level')}>
                 <Plus /> Nível
               </button>
-              <button type="button" onClick={() => add('break')}>
+              <button type="button" disabled={draft.length >= 100} onClick={() => add('break')}>
                 <Plus /> Intervalo
               </button>
             </div>
-            <div className="cluster">
+            <div className="cluster save-structure">
               <button type="button" onClick={() => setEditing(false)}>
                 Cancelar
               </button>
@@ -159,6 +240,14 @@ export function Structure({ s, view, send }: GameProps) {
             ))}
           </div>
         )}
+      </section>
+      <section className="panel row legend">
+        <h2>Fichas</h2>
+        <div className="cluster">
+          {[25, 100, 500, 1000].map((v) => (
+            <span key={v}>{chips(v)}</span>
+          ))}
+        </div>
       </section>
     </div>
   );

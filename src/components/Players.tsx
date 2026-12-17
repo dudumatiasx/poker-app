@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  Camera,
   Check,
   ChevronRight,
   Coins,
@@ -13,32 +14,22 @@ import {
   X,
 } from 'lucide-react';
 import { brl, chips } from '../utils/format';
-import { available, describe, products, stack, summary, total } from '../utils/game';
+import { balance, available, describe, products, stack, summary, total } from '../utils/game';
 import type { Item, Player, Ticket } from '../types';
-import { Modal, type GameProps } from './Common';
+import { ConfirmButton, Modal, type GameProps } from './Common';
 import { exportCsv } from './Money';
-
-function Avatar({ name }: { name: string }) {
-  const parts = name.split(/\s+/);
-  return (
-    <span className="avatar" style={{ '--hue': (name.charCodeAt(0) * 57) % 360 } as React.CSSProperties}>
-      {(parts[0][0] + (parts[1]?.[0] || parts[0][1] || '')).toUpperCase()}
-    </span>
-  );
-}
+import { Avatar, PhotoPicker } from './ProfilePhoto';
 
 function Order({ t, s }: Pick<GameProps, 's'> & { t: Ticket }) {
   return (
     <div className="identity">
-      <Avatar name={t.name} />
+      <Avatar name={t.name} photoId={s.players.find((p) => p.id === t.playerId)?.photoId} />
       <div>
         <strong>{t.name}</strong>
         <p>
-          {t.pin
-            ? 'Transferir celular · Confirme o número ' + t.pin
-            : t.item
-              ? describe(s, t.item) + ' · ' + chips(products(s)[t.item].stack) + ' fichas'
-              : 'Inscrição · ' + brl(s.buyIn)}
+          {t.item
+            ? describe(s, t.item) + ' · ' + chips(products(s)[t.item].stack) + ' fichas'
+            : 'Transferir celular · Confirme o número ' + t.pin}
         </p>
       </div>
     </div>
@@ -61,20 +52,17 @@ export function Queue({ s, view, send }: GameProps) {
             >
               <X />
             </button>
-            <button
+            <ConfirmButton
               className="primary"
-              onClick={() => {
-                if (
-                  !t.pin ||
-                  confirm(
-                    'O celular de ' + t.name + ' mostra ' + t.pin + '? O acesso anterior será removido.',
-                  )
-                )
-                  void send({ type: 'decide', id: t.id, accept: true });
-              }}
+              message={
+                t.pin
+                  ? 'O celular de ' + t.name + ' mostra ' + t.pin + '? O acesso anterior será removido.'
+                  : undefined
+              }
+              onConfirm={() => send({ type: 'decide', id: t.id, accept: true })}
             >
               <Check /> Aprovar
-            </button>
+            </ConfirmButton>
           </div>
         </div>
       ))}
@@ -82,7 +70,7 @@ export function Queue({ s, view, send }: GameProps) {
   );
 }
 
-function Purchase({ p, s, send, view, close }: GameProps & { p: Player; close: () => void }) {
+export function Purchase({ p, s, send, view, close }: GameProps & { p: Player; close: () => void }) {
   const host = view.role === 'host';
   const items = products(s);
   return (
@@ -121,13 +109,22 @@ function Purchase({ p, s, send, view, close }: GameProps & { p: Player; close: (
 export function MySeat(props: GameProps) {
   const { s, view, send } = props;
   const p = s.players.find((p) => p.id === view.me)!;
+  const [photo, setPhoto] = useState<string | null | undefined>();
+  const [reading, setReading] = useState(false);
   const [buy, setBuy] = useState(false);
   const pending = view.queue[0];
-  const due = total(s, p) - (p.paid ?? 0);
+  const due = balance(s, p);
   return (
     <section className="panel flow my-seat">
       <div className="identity">
-        <Avatar name={p.name} />
+        <button
+          className="my-photo plain"
+          aria-label="Editar foto de perfil"
+          onClick={() => setPhoto(p.photoId ? '/api/avatar/' + p.photoId : null)}
+        >
+          <Avatar name={p.name} photoId={p.photoId} />
+          <Camera />
+        </button>
         <div>
           <h2>{p.name}</h2>
           <p>
@@ -178,14 +175,70 @@ export function MySeat(props: GameProps) {
           <b>{brl(Math.abs(due))}</b>
         </div>
       </div>
+      {photo !== undefined && (
+        <Modal title="Foto de perfil" close={() => setPhoto(undefined)}>
+          <PhotoPicker value={photo} onChange={setPhoto} busy={reading} setBusy={setReading} />
+          <button
+            className="primary"
+            disabled={reading || photo?.startsWith('/') || (!photo && !p.photoId)}
+            onClick={async () => {
+              if (await send({ type: 'photo', photo })) setPhoto(undefined);
+            }}
+          >
+            {photo || !p.photoId ? 'Salvar foto' : 'Confirmar remoção'}
+          </button>
+        </Modal>
+      )}
       {buy && <Purchase {...props} p={p} close={() => setBuy(false)} />}
     </section>
   );
 }
 
+export function Elimination({
+  s,
+  send,
+  p,
+  close,
+}: Pick<GameProps, 's' | 'send'> & { p: Player; close: () => void }) {
+  const [by, setBy] = useState('');
+  const opponents = s.players.filter((o) => o.active && o.id !== p.id);
+  return (
+    <>
+      {p.active && opponents.length > 0 && (
+        <label>
+          Quem eliminou? (opcional)
+          <select value={by} onChange={(e) => setBy(e.target.value)}>
+            <option value="">Sem registro</option>
+            {opponents.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <button
+        className={p.active ? 'red' : 'primary'}
+        onClick={async () => {
+          if (
+            await send({
+              type: 'player',
+              id: p.id,
+              op: p.active ? 'eliminate' : 'restore',
+              by: by || undefined,
+            })
+          )
+            close();
+        }}
+      >
+        {p.active ? 'Eliminar jogador' : 'Reativar jogador'}
+      </button>
+    </>
+  );
+}
+
 function EditPlayer({ s, send, p, close }: GameProps & { p: Player; close: () => void }) {
   const [draft, setDraft] = useState(p);
-  const op = p.active ? 'eliminate' : 'restore';
   return (
     <Modal title="Gerenciar jogador" close={close}>
       <form
@@ -252,13 +305,7 @@ function EditPlayer({ s, send, p, close }: GameProps & { p: Player; close: () =>
           Desfazer pagamento de {brl(p.paid)}
         </button>
       )}
-      <button
-        onClick={async () => {
-          if (await send({ type: 'player', id: p.id, op })) close();
-        }}
-      >
-        {p.active ? 'Eliminar jogador' : 'Reativar jogador'}
-      </button>
+      <Elimination s={s} send={send} p={p} close={close} />
       <button
         className="plain red"
         onClick={async () => {
@@ -289,10 +336,10 @@ export function Players(props: GameProps) {
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState('rank');
   const [name, setName] = useState('');
-  const { ranking, active } = summary(s);
+  const { ranking, active, knockouts } = summary(s);
   const list = ranking.filter((p) => p.name.toLowerCase().includes(search.toLowerCase()));
   if (sort === 'value') list.sort((a, b) => total(s, b) - total(s, a));
-  if (sort === 'unpaid') list.sort((a, b) => total(s, b) - (b.paid || 0) - total(s, a) + (a.paid || 0));
+  if (sort === 'unpaid') list.sort((a, b) => balance(s, b) - balance(s, a));
   const selected = s.players.find((p) => p.id === dialog?.id);
   const close = () => setDialog(undefined);
   return (
@@ -343,14 +390,16 @@ export function Players(props: GameProps) {
         <p>Nenhum jogador encontrado.</p>
       ) : (
         list.map((p) => {
-          const due = total(s, p) - (p.paid || 0);
+          const due = balance(s, p);
           return (
             <div key={p.id} className="player">
               <div className="identity">
-                <Avatar name={p.name} />
+                <Avatar name={p.name} photoId={p.photoId} />
                 <div>
                   <strong>
-                    {p.name} {view.linked.includes(p.id) && <Smartphone />}
+                    {p.name}{' '}
+                    {knockouts.has(p.id) && <span className="badge">{knockouts.get(p.id)} KO</span>}{' '}
+                    {view.linked.includes(p.id) && <Smartphone />}
                   </strong>
                   <small className={p.active ? 'live' : ''}>
                     {p.active

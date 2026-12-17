@@ -41,7 +41,14 @@ test('API exige senha e sessão, isola permissões e recupera dados após reiní
   const { code, revision } = await host({ login });
   await player({ code, action: { type: 'add', name: 'Ana' } }, 409);
   await player({ code, action: { type: 'join', name: 'Ana' } }, 403, 'https://outro.example');
-  const { queue } = await player({ code, action: { type: 'join', name: 'Ana' } });
+  await player({ action: { type: 'join', name: 'Ana' } }, 409);
+  await player({ code: '000000', action: { type: 'join', name: 'Ana' } }, 404);
+  const joined = await player({ code, action: { type: 'join', name: 'Ana' } });
+  assert.equal(joined.role, 'player');
+  assert.deepEqual(joined.queue, []);
+  assert.equal(joined.me, joined.state.players[0].id);
+  await player({ code, action: { type: 'join', name: 'Ana' } }, 409);
+  const { queue } = await player({ code, action: { type: 'request', item: 'rebuys25' } });
   await host({ revision, action: { type: 'clock', op: 'start' } }, 409);
   const action = { type: 'decide', id: queue[0].id, accept: true };
   await host({ action, revision });
