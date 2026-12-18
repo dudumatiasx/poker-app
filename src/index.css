@@ -1537,12 +1537,18 @@ button[aria-pressed='true'] {
   }
 }
 @media (max-width: 760px) {
+  .entrance:has(.pix-card) {
+    --pix-space: 178px;
+  }
+  .entrance:has(.room-name):has(.pix-card) .felt::after {
+    background: linear-gradient(#040e0a 0%, transparent 10%, #040e0a clamp(165px, calc(100svh - 680px), 37svh));
+  }
   .entrance:has(.room-name) .intro {
-    padding-top: clamp(145px, calc(100svh - 520px), 37svh);
+    padding-top: clamp(145px, calc(100svh - 520px - var(--pix-space, 0px)), 37svh);
     padding-bottom: 16px;
   }
   .entrance:has(.room-name) .felt::before {
-    height: clamp(180px, calc(100svh - 440px), 46svh);
+    height: clamp(180px, calc(100svh - 440px - var(--pix-space, 0px)), 46svh);
     background-size: cover;
   }
   .entrance:has(.room-name) .felt::after {
@@ -1705,4 +1711,36 @@ button[aria-pressed='true'] {
   to {
     transform: rotate(360deg);
   }
+}
+
+.pix-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+  padding: 14px;
+  text-align: left;
+  background: linear-gradient(120deg, #71dfb110, #71dfb104), #0a1916;
+  border: 1px solid #71dfb135;
+  border-radius: 14px;
+}
+.pix-card strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--mint);
+  font-size: 14px;
+}
+.pix-card b {
+  text-align: right;
+}
+.pix-key {
+  overflow-wrap: anywhere;
+  user-select: all;
+  -webkit-user-select: all;
+}
+.pix-card button {
+  min-height: 44px;
+  background: #71dfb11a;
+  border-color: #71dfb135;
+  color: var(--mint);
 }

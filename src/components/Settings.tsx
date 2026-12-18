@@ -1,6 +1,8 @@
 import { useState } from 'react';
-import { Copy, Download, LogOut, Plus, Share2 } from 'lucide-react';
+import { Copy, Download, LogOut, Plus, Share2, Wallet } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
+import { PixField } from './Pix';
+import { validPixKey } from '../utils/pix';
 import type { Settings as Options } from '../types';
 import { brl, inviteUrl } from '../utils/format';
 import { summary, total, cents } from '../utils/game';
@@ -76,7 +78,10 @@ export function Settings({
   close,
   editPrices,
 }: GameProps & { close: () => void; editPrices: boolean }) {
-  const [mode, setMode] = useState<'menu' | 'new' | 'edit'>(editPrices ? 'edit' : 'menu');
+  const [mode, setMode] = useState<'menu' | 'new' | 'edit' | 'pix'>(editPrices ? 'edit' : 'menu');
+  const [pix, setPix] = useState('');
+  const [pixSource, setPixSource] = useState({ roomCode: view.code!, previous: view.pixKey ?? null });
+  const invalidPix = !!pix.trim() && !validPixKey(pix);
   const [reuse, setReuse] = useState(true);
   const [draft, setDraft] = useState<Options>(() => {
     const {
@@ -112,12 +117,51 @@ export function Settings({
     ['Add-on', 'addonPrice', 'chipAddon'],
   ] as const;
   const creating = mode === 'new';
+  const titles = {
+    menu: 'Configurações',
+    pix: 'Pix do torneio',
+    new: 'Novo torneio',
+    edit: 'Buy-in e fichas',
+  };
   return (
-    <Modal
-      title={creating ? 'Novo torneio' : mode === 'edit' ? 'Buy-in e fichas' : 'Configurações'}
-      close={close}
-    >
-      {mode === 'menu' ? (
+    <Modal title={titles[mode]} close={close}>
+      {mode === 'pix' ? (
+        <>
+          <form
+            className="flow"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (
+                !invalidPix &&
+                pix.trim() &&
+                (await send({ type: 'setPix', ...pixSource, key: pix.trim() }))
+              )
+                close();
+            }}
+          >
+            <PixField value={pix} change={setPix} />
+            <button
+              className="primary"
+              disabled={invalidPix || !pix.trim() || pix.trim() === view.pixKey}
+            >
+              Salvar chave Pix
+            </button>
+          </form>
+          {view.pixKey && (
+            <ConfirmButton
+              className="red"
+              message="Remover a chave Pix para todos os jogadores?"
+              onConfirm={async () => {
+                const ok = await send({ type: 'setPix', ...pixSource, key: null });
+                if (ok) close();
+                return ok;
+              }}
+            >
+              Remover chave Pix
+            </ConfirmButton>
+          )}
+        </>
+      ) : mode === 'menu' ? (
         <>
           {!s.finished && (
             <>
@@ -159,6 +203,15 @@ export function Settings({
               </button>
             </>
           )}
+          <button
+            onClick={() => {
+              setPixSource({ roomCode: view.code!, previous: view.pixKey ?? null });
+              setPix(view.pixKey ?? '');
+              setMode('pix');
+            }}
+          >
+            <Wallet /> Pix do torneio · {view.pixKey ? 'Editar' : 'Cadastrar'}
+          </button>
           <FinishButton s={s} send={send} close={close} />
           <button className="primary" onClick={() => setMode('new')}>
             <Plus /> Novo torneio
@@ -202,7 +255,12 @@ export function Settings({
               if (
                 await send(
                   creating
-                    ? { type: 'new', settings: draft, reuseStructure: reuse }
+                    ? {
+                        type: 'new',
+                        settings: draft,
+                        pixKey: pix.trim() || undefined,
+                        reuseStructure: reuse,
+                      }
                     : { type: 'configure', settings: draft },
                 )
               )
@@ -219,6 +277,7 @@ export function Settings({
               onChange={(e) => setDraft({ ...draft, name: e.target.value })}
             />
           </label>
+          {creating && <PixField value={pix} change={setPix} />}
           <div className="entry-price">
             <div className="row">
               <label>
@@ -317,7 +376,7 @@ export function Settings({
               </div>
             )
           )}
-          <button className="primary" disabled={draft.buyIn > 1000000}>
+          <button className="primary" disabled={draft.buyIn > 1000000 || (creating && invalidPix)}>
             {creating ? 'Criar sala' : 'Salvar alterações'}
           </button>
         </form>

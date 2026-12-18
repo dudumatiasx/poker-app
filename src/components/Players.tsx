@@ -1,3 +1,4 @@
+import { PixCard } from './Pix';
 import { ReactionPad } from './Reactions';
 import { useState } from 'react';
 import {
@@ -103,6 +104,15 @@ export function Purchase({ p, s, send, view, close }: GameProps & { p: Player; c
           </button>
         );
       })}
+      {!host &&
+        view.pixKey &&
+        (Object.keys(items) as Item[]).some((key) => available(s, p, key) && items[key].price > 0) && (
+          <PixCard
+            value={view.pixKey}
+            label="Fichas"
+            hint="Escolha o pedido acima e combine a entrega com o organizador."
+          />
+        )}
     </Modal>
   );
 }
@@ -114,6 +124,7 @@ export function MySeat(props: GameProps) {
   const [reading, setReading] = useState(false);
   const [buy, setBuy] = useState(false);
   const pending = view.queue[0];
+  const order = pending?.item && products(s)[pending.item];
   const due = balance(s, p);
   return (
     <section className="panel flow my-seat">
@@ -136,7 +147,16 @@ export function MySeat(props: GameProps) {
       {pending ? (
         <>
           <strong>Aguardando aprovação</strong>
-          <Order s={s} t={pending} />
+          {view.pixKey && order && order.price > 0 ? (
+            <PixCard
+              value={view.pixKey}
+              label={order.label}
+              amount={order.price}
+              hint={chips(order.stack) + ' fichas · Confirme com o organizador antes de pagar.'}
+            />
+          ) : (
+            <Order s={s} t={pending} />
+          )}
           <button onClick={() => send({ type: 'cancel', id: pending.id })}>Cancelar pedido</button>
         </>
       ) : (
@@ -156,6 +176,14 @@ export function MySeat(props: GameProps) {
             </button>
           )}
         </>
+      )}
+      {!pending && view.pixKey && due > 0 && (
+        <PixCard
+          value={view.pixKey}
+          label="Saldo em aberto"
+          amount={due}
+          hint="Já fez o Pix? Aguarde a confirmação do organizador."
+        />
       )}
       {!s.finished && !s.reactionsMuted && <ReactionPad active={p.active} />}
       <div className="lines">

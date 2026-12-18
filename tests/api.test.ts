@@ -57,10 +57,14 @@ test('API exige senha e sessão, isola permissões e recupera dados após reiní
   await host({ kind: 'ko', id: joined.me, text: 'injetado' }, 400, url, 'voice');
   await player({ kind: 'bluff' }, 409, url, 'reactions');
   await player({ kind: 'var' }, 403, 'https://outro.example', 'reactions');
+  const pix = { type: 'setPix', roomCode: code, key: 'mesa@example.com', previous: null };
+  await host({ revision, action: pix });
+  await host({ revision, action: { ...pix, key: 'outra@example.com' } }, 409);
   const before = await player({ code });
   assert.equal(before.role, 'player');
   api = createApi();
   assert.equal((await host({})).role, 'outside');
   assert.equal((await host({ login })).state.players.length, 1);
   assert.equal((await player({ code })).me, before.me);
+  assert.equal((await player({ code })).pixKey, pix.key);
 });

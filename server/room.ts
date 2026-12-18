@@ -8,6 +8,7 @@ import type { Archive, Command, Entry, Item, Player, Ticket, TournamentState, Vi
 export type Room = {
   revision: number;
   code: string;
+  pixKey?: string;
   state: TournamentState;
   history: Entry[];
   archives: Archive[];
@@ -48,6 +49,10 @@ export function present(r: Room, user: string, host: boolean, code: string, now:
     localAccess: false,
     role: host ? 'host' : me ? 'player' : allowed ? 'guest' : 'outside',
     code: allowed ? r.code : undefined,
+    pixKey:
+      host || me || (allowed && r.state.registration && !r.state.finished && r.state.buyIn > 0)
+        ? r.pixKey
+        : undefined,
     state: !allowed
       ? undefined
       : host
@@ -198,7 +203,7 @@ export function apply(r: Room, user: string, host: boolean, a: Command, now: num
   );
   check(
     !s.finished ||
-      ['toggle', 'new', 'import', 'photo'].includes(a.type) ||
+      ['toggle', 'new', 'import', 'photo', 'setPix'].includes(a.type) ||
       (a.type === 'player' && ['paid', 'unpaid'].includes(a.op)),
     'Torneio encerrado.',
   );
@@ -347,6 +352,14 @@ export function apply(r: Room, user: string, host: boolean, a: Command, now: num
       record('Relógio · ' + (a.minutes > 0 ? '+1' : '−1') + ' minuto');
       break;
     }
+    case 'setPix':
+      check(
+        a.roomCode === r.code && a.previous === (r.pixKey ?? null),
+        'A sala ou a chave mudou. Reabra as configurações do Pix.',
+      );
+      r.pixKey = a.key ?? undefined;
+      record(a.key ? 'Chave Pix atualizada' : 'Chave Pix removida');
+      break;
     case 'setPortraits':
       s.portraitsOff = !a.enabled;
       break;
@@ -454,6 +467,7 @@ export function apply(r: Room, user: string, host: boolean, a: Command, now: num
           timer: { endsAt: null, remainingMs: a.data.timer.remainingSeconds * 1000 },
         };
       }
+      next.pixKey = a.type === 'new' ? a.pixKey : undefined;
       next.state.portraitsOff = s.portraitsOff;
       Object.assign(r, next, { revision: r.revision, archives: r.archives });
       record(a.type === 'new' ? 'Novo torneio' : 'Torneio importado');

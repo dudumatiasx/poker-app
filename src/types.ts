@@ -1,3 +1,4 @@
+import { validPixKey } from './utils/pix';
 import { z } from 'zod';
 
 const amount = z.int().min(0).max(1000000);
@@ -33,6 +34,7 @@ const photo = z
   .string()
   .max(48000)
   .regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/);
+const pixKey = z.string().trim().refine(validPixKey);
 const settings = z.object({
   name: z.string().trim().min(1).max(48),
   buyIn: price,
@@ -78,6 +80,12 @@ export const command = z.discriminatedUnion('type', [
     by: id.optional(),
     op: z.enum(['eliminate', 'restore', 'remove', 'paid', 'unpaid']),
   }),
+  z.object({
+    type: z.literal('setPix'),
+    roomCode: z.string().length(6),
+    previous: pixKey.nullable(),
+    key: pixKey.nullable(),
+  }),
   z.object({ type: z.literal('setPortraits'), enabled: z.boolean() }),
   z.object({ type: z.literal('muteReactions'), muted: z.boolean() }),
   z.object({ type: z.literal('adjust'), minutes: z.union([z.literal(-1), z.literal(1)]) }),
@@ -97,7 +105,7 @@ export const command = z.discriminatedUnion('type', [
       .max(10)
       .refine((a) => a.reduce((s, v) => s + v, 0) === 100),
   }),
-  z.object({ type: z.literal('new'), settings, reuseStructure: z.boolean() }),
+  z.object({ type: z.literal('new'), settings, pixKey: pixKey.optional(), reuseStructure: z.boolean() }),
   z.object({ type: z.literal('import'), data: legacy }),
 ]);
 export type Command = z.infer<typeof command>;
@@ -131,6 +139,7 @@ export type View = {
   now: number;
   role: 'host' | 'guest' | 'player' | 'outside';
   code?: string;
+  pixKey?: string;
   state?: TournamentState;
   me?: string;
   notice?: string;

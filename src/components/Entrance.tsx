@@ -1,3 +1,4 @@
+import { PixCard } from './Pix';
 import { PhotoPicker } from './ProfilePhoto';
 import { useState } from 'react';
 import {
@@ -165,6 +166,14 @@ export function Entrance({ view, send, sync, busy, setError }: ReturnType<typeof
                         onChange={setPhoto}
                         busy={reading}
                         setBusy={setReading}
+                      />
+                    )}
+                    {!transfer && view.pixKey && s.buyIn > 0 && (
+                      <PixCard
+                        value={view.pixKey}
+                        label="Buy-in"
+                        amount={s.buyIn}
+                        hint="Confirme sua entrada antes de fazer o Pix."
                       />
                     )}
                     <button className="primary big" disabled={busy || reading}>

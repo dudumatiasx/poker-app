@@ -181,7 +181,8 @@ export function createApi(
         if ((action.type === 'photo' || action.type === 'join') && action.photo)
           limit('photo' + user, 12);
         if (!host && !room.links[user] && !code) throw new RuleError('Entre na sala novamente.');
-        if (host && action.type !== 'decide' && revision !== room.revision)
+        // Pix validates the room and previous key separately so chip requests don't block edits.
+        if (host && action.type !== 'decide' && action.type !== 'setPix' && revision !== room.revision)
           throw new RuleError('A sala mudou. Confira os dados e tente novamente.');
         const draft = structuredClone(room);
         apply(draft, user, host, action, now);

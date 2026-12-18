@@ -261,3 +261,47 @@ test('ajustes de um minuto preservam o estado do relógio e exigem organizador',
   assert.throws(() => host({ type: 'adjust', minutes: 1 }), RuleError);
   assert.equal(command.safeParse({ type: 'adjust', minutes: 5 }).success, false);
 });
+
+test('Pix fica restrito à sala e só o organizador pode mudar ou remover a chave', () => {
+  const { room, act, host, join } = fixture();
+  const key = 'mesa+sexta@example.com';
+  const pix = (user: string, code = '') => present(room, user, user === 'host', code, 1).pixKey;
+  const source = { roomCode: room.code, previous: null };
+  host({ type: 'setPix', ...source, key: '  ' + key + '  ' });
+  assert.throws(() => host({ type: 'setPix', ...source, key: null }), /chave mudou/);
+  assert.equal(pix('host'), key);
+  assert.equal(pix('visitante'), undefined);
+  assert.equal(pix('visitante', room.code), key);
+  join('Bia');
+  host({ type: 'toggle', field: 'registration' });
+  assert.equal(pix('visitante', room.code), undefined);
+  assert.equal(pix('Bia'), key);
+  assert.throws(
+    () => act('Bia', { type: 'setPix', roomCode: room.code, previous: key, key: 'x@example.com' }),
+    RuleError,
+  );
+  host({ type: 'setPix', roomCode: room.code, previous: key, key: null });
+  assert.equal(pix('Bia'), undefined);
+  host({ type: 'setPix', ...source, key });
+  host({ type: 'new', settings: room.state, reuseStructure: true });
+  assert.equal(pix('host'), undefined);
+  assert.equal(JSON.stringify(room).includes(key), false);
+  assert.throws(() => host({ type: 'setPix', ...source, key }), /sala ou a chave mudou/);
+  host({ type: 'new', settings: room.state, reuseStructure: false, pixKey: key });
+  assert.equal(pix('visitante', room.code), key);
+});
+
+test('formato da chave Pix é verificado também no servidor', () => {
+  const accepts = (key: string) =>
+    command.safeParse({ type: 'setPix', roomCode: 'ABC123', previous: null, key }).success;
+  for (const k of [
+    '01234567890',
+    '00.000.000/0001-00',
+    '+55 (11) 90000-0000',
+    'mesa@example.com',
+    '4b406421-25a8-46a2-ae16-0f482e381b75',
+  ])
+    assert.ok(accepts(k));
+  for (const k of ['', '  ', '1234', 'mesa@', 'mail@example.com\nmais', 'a'.repeat(200)])
+    assert.ok(!accepts(k));
+});

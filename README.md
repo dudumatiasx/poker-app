@@ -44,6 +44,12 @@ Preencha as duas variáveis do `.env`. Rode `docker compose -f compose.yaml -f p
 8. Elimine os jogadores na ordem de saída para obter a classificação. Com um único ativo, **Encerrar torneio** registra o campeão. Se houver mais prêmios do que inscritos, o app avisa antes de atribuir a parcela das vagas vazias ao primeiro lugar. É possível reabrir o torneio ou acertar pagamentos depois de encerrar.
 9. Exporte o CSV e use **Novo torneio** para arquivar a partida e gerar outro código. Os arquivos e os registros ficam em **Histórico**.
 
+### Pix do torneio
+
+Cadastre uma chave opcional em **Novo torneio** ou em **Configurações → Pix do torneio**. Ali você também pode alterar ou remover a chave. Quem tiver o link ou o código pode vê-la durante a inscrição. A chave não passa automaticamente para o próximo torneio.
+
+**Copiar chave Pix** copia somente a chave. O jogador informa o valor no app do banco. Durante um pedido de rebuy ou add-on, o cartão mostra o valor do pedido. Após a aprovação, mostra o saldo total em aberto. O app não verifica o titular nem consulta o banco. Use **Receber** para registrar a quitação.
+
 ### Personalizar a foto com IA
 
 Escolha uma foto no cadastro ou toque na câmera do seu perfil. Em **Personalizar com IA**, escolha um dos seis estilos ou escreva sua ideia em até 350 caracteres. Confira a comparação, baixe a imagem se quiser e toque em **Usar esta versão**. Só ao entrar no torneio ou salvar o perfil a foto muda na mesa. **Voltar à original** desfaz a escolha antes da confirmação.
