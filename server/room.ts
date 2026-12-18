@@ -1,7 +1,21 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import jpeg from 'jpeg-js';
+import { capacity, occupied, seatLabel, seatOf, tableChips, type Seating } from '../src/utils/tables';
+import { drawTables, updateSeating } from './tables';
+import {
+  autoSetup,
+  defaultKit,
+  planKit,
+  sum,
+  blindError,
+  kitFor,
+  amounts,
+  usage,
+  issuedPacks,
+  validatePieces,
+} from '../src/utils/chipKit';
 import { initialState } from '../src/data/initial';
-import { available, describe, total } from '../src/utils/game';
+import { available, describe, total, summary } from '../src/utils/game';
 import { brl } from '../src/utils/format';
 import type { Archive, Command, Entry, Item, Player, Ticket, TournamentState, View } from '../src/types';
 
@@ -17,6 +31,7 @@ export type Room = {
   notices: Record<string, string>;
   portraitUsage?: Record<string, number>;
   photos?: Record<string, string>;
+  beforeElimination?: { id: string; seating: Seating };
 };
 
 export function createRoom(): Room {
@@ -59,6 +74,7 @@ export function present(r: Room, user: string, host: boolean, code: string, now:
         ? r.state
         : {
             ...r.state,
+            seating: me ? r.state.seating : undefined,
             players: me
               ? r.state.players.map((p) => ({ ...p, paid: p.id === me ? p.paid : undefined }))
               : [],
@@ -176,6 +192,8 @@ export function migrateRegistrations(r: Room, now: number) {
       r.notices[t.owner] = 'Não foi possível concluir sua inscrição. Confira a sala e tente novamente.';
     }
   }
+  updateSeating(r.state, r.revision + 1);
+  delete r.beforeElimination;
   r.revision++;
   return true;
 }
@@ -288,6 +306,59 @@ export function apply(r: Room, user: string, host: boolean, a: Command, now: num
       record(p.name + ' · ' + describe(s, a.item));
       break;
     }
+    case 'kit': {
+      const plan = planKit(s, a.kit);
+      check(plan.packs, plan.error || 'Plano inválido.');
+      check(
+        !issuedPacks(s).some((n, i) => n > a.kit.orders[i]),
+        'Inclua todos os pacotes já entregues na previsão.',
+      );
+      const incompatible = blindError(s.blinds, a.kit);
+      check(!incompatible, incompatible || 'Confira os blinds.');
+      const old = planKit(s, kitFor(s)).packs;
+      if (
+        !old ||
+        JSON.stringify(old) !== JSON.stringify(plan.packs) ||
+        a.kit.values.some((v, i) => v !== kitFor(s).values[i])
+      )
+        delete s.pieceDelta;
+      s.kit = a.kit;
+      record('Plano de fichas atualizado · ' + sum(a.kit.stock) + ' peças');
+      break;
+    }
+    case 'countPieces': {
+      const plan = planKit(s, kitFor(s));
+      check(plan.packs, plan.error || 'Confira o kit.');
+      const error = validatePieces(s, a.used);
+      check(!error, error || 'Contagem inválida.');
+      s.kit ??= kitFor(s);
+      const sold = usage(plan.packs, issuedPacks(s));
+      s.pieceDelta = a.used.map((qty, i) => qty - sold[i]);
+      record('Conferência de peças em jogo · ' + a.used.join(' / '));
+      break;
+    }
+    case 'countTables': {
+      const seating = s.seating;
+      check(seating && seating.tables.length === a.totals.length, 'Confira as mesas em jogo.');
+      check(sum(a.totals) === summary(s).issued, 'A soma das mesas precisa bater com o total emitido.');
+      delete seating.offsets;
+      const { totals } = tableChips(s);
+      seating.offsets = a.totals.map((v, i) => v - totals[i]);
+      seating.estimated = false;
+      record('Contagem de fichas · ' + a.totals.join(' + '));
+      break;
+    }
+    case 'drawTables': {
+      const ids = s.players.filter((p) => p.active).map((p) => p.id);
+      check(ids.length > capacity, 'Com até 9 jogadores, todos cabem na mesma mesa.');
+      check(
+        !s.seating || s.startedAt === undefined,
+        'O torneio já começou. Os lugares estão definidos.',
+      );
+      s.seating = drawTables(ids, r.revision + 1);
+      delete r.beforeElimination;
+      break;
+    }
     case 'add':
       check(!taken(r, a.name), 'Esse nome já está em uso.');
       add(s, a.name);
@@ -318,6 +389,7 @@ export function apply(r: Room, user: string, host: boolean, a: Command, now: num
         check(p.active === (a.op === 'eliminate'), 'O jogador já está nesse estado.');
         const by = a.op === 'eliminate' && a.by ? find(a.by) : undefined;
         check(!by || (by.active && by.id !== p.id), 'Escolha outro jogador que esteja em jogo.');
+        p.outTable = p.active ? seatOf(s, p.id)?.table : undefined;
         p.active = !p.active;
         p.eliminatedAt = p.active ? undefined : now;
         p.knockedOutBy = by?.id;
@@ -369,6 +441,8 @@ export function apply(r: Room, user: string, host: boolean, a: Command, now: num
     case 'clock':
       if (a.op === 'start') {
         check(!s.timer.endsAt && s.timer.remainingMs, 'Reinicie o nível para iniciar.');
+        if (!s.kit && s.players.length > defaultKit.orders[0] && s.startedAt === undefined)
+          s.kit = kitFor(s);
         s.startedAt ??= now;
         s.timer.endsAt = now + s.timer.remainingMs;
         record('Relógio iniciado');
@@ -382,6 +456,21 @@ export function apply(r: Room, user: string, host: boolean, a: Command, now: num
     case 'structure': {
       const running = a.type === 'goto' && !!s.timer.endsAt;
       if (a.type === 'structure') {
+        if (a.autoOrders) {
+          check(
+            s.startedAt === undefined && a.restart && !r.queue.length,
+            'Monte o torneio antes de iniciar e sem pedidos pendentes.',
+          );
+          const setup = autoSetup(s, a.levels, a.autoOrders);
+          check(!setup.error, setup.error || 'Confira as fichas.');
+          Object.assign(s, setup.stacks, { kit: setup.kit });
+          delete s.pieceDelta;
+          record(
+            'Fichas automáticas · ' + a.autoOrders[0] + ' lugares · ' + s.startingStack + ' por entrada',
+          );
+        }
+        const incompatible = blindError(a.levels, kitFor(s));
+        check(!incompatible, incompatible || 'Confira os blinds.');
         const current = s.blinds[s.currentLevel];
         s.blinds = a.levels;
         const index = a.restart ? -1 : s.blinds.findIndex((l) => l.id === current.id);
@@ -438,6 +527,13 @@ export function apply(r: Room, user: string, host: boolean, a: Command, now: num
           ? 'Configurações atualizadas'
           : 'Buy-in · ' + brl(s.buyIn) + ' → ' + brl(a.settings.buyIn),
       );
+      if (amounts(s).some((v, i) => v !== amounts(a.settings)[i])) {
+        if (s.kit) {
+          const plan = planKit(a.settings, s.kit);
+          check(plan.packs, plan.error || 'Confira o plano de fichas.');
+        }
+        delete s.pieceDelta;
+      }
       Object.assign(s, a.settings);
       break;
     case 'import':
@@ -452,6 +548,7 @@ export function apply(r: Room, user: string, host: boolean, a: Command, now: num
         Object.assign(next.state, a.settings);
         if (a.reuseStructure) {
           next.state.blinds = s.blinds;
+          next.state.kit = s.kit;
           next.state.percentages = s.percentages;
         }
         next.state.timer.remainingMs = duration(next.state);
@@ -467,12 +564,40 @@ export function apply(r: Room, user: string, host: boolean, a: Command, now: num
           timer: { endsAt: null, remainingMs: a.data.timer.remainingSeconds * 1000 },
         };
       }
+      delete r.beforeElimination;
       next.pixKey = a.type === 'new' ? a.pixKey : undefined;
       next.state.portraitsOff = s.portraitsOff;
       Object.assign(r, next, { revision: r.revision, archives: r.archives });
       record(a.type === 'new' ? 'Novo torneio' : 'Torneio importado');
       break;
     }
+  }
+  const rosterChanged =
+    a.type === 'add' ||
+    (a.type === 'join' && !a.recover) ||
+    (a.type === 'player' && ['eliminate', 'restore', 'remove'].includes(a.op));
+  if (rosterChanged || (a.type === 'clock' && a.op === 'start')) {
+    const undo =
+      a.type === 'player' && a.op === 'restore' && r.beforeElimination?.id === a.id
+        ? r.beforeElimination.seating
+        : undefined;
+    if (rosterChanged) {
+      r.beforeElimination =
+        a.type === 'player' && a.op === 'eliminate' && s.seating
+          ? { id: a.id, seating: s.seating }
+          : undefined;
+    }
+    updateSeating(s, r.revision + 1, undo);
+  }
+  const layout = r.state.seating;
+  if (layout && layout.update.version === r.revision + 1) {
+    const { kind, moves } = layout.update;
+    if (kind === 'draw')
+      record('Sorteio de mesas · ' + layout.tables.map((t) => occupied(t).length).join(' + '));
+    if (kind === 'final') record('Mesa final · Todos na Mesa 1');
+    if (kind === 'undo') record('Distribuição anterior restaurada');
+    for (const move of moves)
+      record(find(move.id).name + ' · Mesa ' + move.from + ' → ' + seatLabel(s, move.id));
   }
   if (r.photos) {
     const used = new Set(r.state.players.map((v) => v.photoId));

@@ -62,26 +62,36 @@ test('mesa pública, inscrição, compra e encerramento em sessões independente
   await player.screenshot({ path: 'playwright-report/pix-pedido.png' });
   await expect(player.getByText('Aguardando aprovação')).toBeVisible();
   await expect(host.locator('.pool-top h2')).toHaveText('R$ 100,00');
+  // The phones are independent pages. Wait for the TV's SSE connection before
+  // sending the first pair of reactions, even on an asynchronous fullscreen transition.
+  const connected = host.waitForResponse(
+    (r) => r.url().endsWith('/api/reactions') && r.request().method() === 'GET' && r.ok(),
+  );
   await host.getByText('Modo TV').click();
   const tv = host.locator('dialog.tv');
-  await Promise.all([player, other].map((p) => p.getByRole('button', { name: 'Chama o VAR!' }).click()));
+  await connected;
+  await Promise.all(
+    [player, other].map((p) => p.getByRole('button', { name: 'Chama o VAR!' }).click()),
+  );
   await expect(tv.locator('.chorus')).toContainText('×2');
   await expect(tv.locator('.chorus')).toContainText('Maria + Leo');
   await expect(player.getByText('Paga pra ver!')).toBeDisabled();
   await tv.getByText('Pedidos (1)').click();
   await tv.getByText('Aprovar').click();
-  await expect(tv.locator('.tv-flash')).toContainText('Rebuy');
+  await expect(tv.locator('.spotlight[data-scene=rebuy]')).toContainText('1º Rebuy');
+  await expect(tv.locator('.spot-credit')).toContainText('Maria');
+  await expect(tv.locator('.chorus')).toHaveCount(0);
   await expect(tv.getByLabel('Gerenciar Maria')).toContainText('R$ 75,00');
   await tv.getByLabel('Adicionar um minuto').click();
-  await expect(tv.locator('.digits')).toHaveText('21:00');
+  await expect(tv.locator('.digits')).toHaveText('16:00');
   await tv.getByLabel('Tirar um minuto').click();
-  await expect(tv.locator('.digits')).toHaveText('20:00');
+  await expect(tv.locator('.digits')).toHaveText('15:00');
   await tv.getByLabel('Sair do modo TV').click();
   await expect(other.locator('.pool-top h2')).toHaveText('R$ 125,00');
   await expect(player.locator('.notice')).toContainText('aprovado');
   await expect(card).toContainText('R$ 75,00');
   await host.getByText('Iniciar', { exact: true }).click();
-  await expect(player.locator('.digits')).toContainText('19:');
+  await expect(player.locator('.digits')).toContainText('14:');
   await host.getByText('Pausar', { exact: true }).click();
   await host.getByText('Modo TV').click();
   await tv.getByLabel('Som e efeitos').click();
@@ -253,4 +263,279 @@ test('fotos, preços e geração de blinds pelo celular', async ({
   await host.getByText('Salvar estrutura').click();
   await expect(host.locator('.levels .row').nth(3)).toContainText('5 min');
   await expect(player.locator('.digits')).toHaveText('12:00');
+});
+
+test('doze jogadores, duas TVs com reações compartilhadas e mesa final automática', async ({
+  page: host,
+  browser,
+  baseURL,
+}, info) => {
+  const errors: string[] = [];
+  const phone = await browser.newPage({
+    baseURL,
+    viewport: { width: 375, height: 812 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  const tv1 = await browser.newPage({ baseURL, viewport: { width: 1366, height: 768 } });
+  const tv2 = await browser.newPage({ baseURL, viewport: { width: 1280, height: 720 } });
+  for (const page of [host, phone, tv1, tv2])
+    page.on('pageerror', (err) => errors.push(err.message));
+  const login = 'testes-da-mesa';
+  const post = async (data: object) => {
+    const response = await host.request.post('/api/room', { data });
+    expect(response.ok()).toBeTruthy();
+    return await response.json();
+  };
+  let state = await post({ login });
+  state = await post({
+    revision: state.revision,
+    action: { type: 'new', settings: { ...state.state, buyIn: 50 }, reuseStructure: false },
+  });
+  for (const name of [
+    'Bia',
+    'João',
+    'Lucas',
+    'Vini',
+    'Pedro',
+    'Rafa',
+    'Gui',
+    'Ana',
+    'Duda',
+    'Júlia',
+    'Léo',
+  ]) {
+    state = await post({ revision: state.revision, action: { type: 'add', name } });
+  }
+  await phone.goto('/?sala=' + state.code);
+  await phone.getByPlaceholder('Seu nome ou apelido').fill('Maria');
+  await phone.getByText('Entrar no torneio').click();
+  await expect(phone.locator('.my-seat')).toBeVisible();
+  await host.goto('/');
+  await expect(host.locator('.seat-bar')).toContainText('6 + 6');
+  host.on('dialog', (d) => d.accept());
+  await host.locator('nav').getByRole('button', { name: 'Fichas', exact: true }).click();
+  await host.getByText('Montar torneio').click();
+  await expect(host.locator('.auto-kit')).toContainText('5.000 por jogador');
+  await host.locator('.auto-kit').getByLabel('Rebuy 2').fill('0');
+  await expect(host.getByLabel('Níveis', { exact: true })).toHaveValue('15');
+  await host.locator('.auto-kit').getByLabel('Rebuy 2').fill('36');
+  await expect(host.getByLabel('Níveis', { exact: true })).toHaveValue('18');
+  await host.getByText('Aplicar estrutura').click();
+  await expect(host.locator('.auto-kit')).toHaveCount(0);
+  await phone.locator('nav').getByRole('button', { name: 'Fichas', exact: true }).click();
+  for (const page of [host, phone]) {
+    await expect(page.getByText('116 peças livres no plano')).toBeVisible();
+    await expect(page.getByText('2 mesas de 6 · 132 peças por mesa')).toBeVisible();
+    await expect(page.getByText('48 brancas · 48 verdes · 24 vermelhas · 12 azuis')).toBeVisible();
+    await expect(page.locator('.kit-totals')).toContainText('60.000');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    await page.screenshot({
+      path: info.outputPath(page === phone ? 'kit-celular.png' : 'kit.png'),
+      fullPage: true,
+    });
+    await page.getByRole('button', { name: 'Mesa', exact: true }).click();
+  }
+  for (const page of [tv1, tv2]) {
+    await page.request.post('/api/room', { data: { login } });
+    await page.goto('/');
+    await page.getByText('Modo TV').click();
+    await expect(page.locator('.tv .seat-bar')).toBeVisible();
+  }
+  await host.getByText('Sortear mesas').click();
+  await expect(host.locator('.seat-table')).toHaveCount(2);
+  for (const page of [tv1, tv2]) await expect(page.locator('.seat-show li')).toHaveCount(12);
+  await expect(phone.locator('.seat-bar')).toContainText(/Mesa [12] · Lugar [1-6]/);
+  await phone.getByText('Ver mesas').click();
+  await expect(phone.locator('.your-seat')).toContainText('Maria');
+  await expect(phone.locator('.seat-table').first().locator('li')).toHaveCount(6);
+  const names = await host.locator('.seat-table').nth(1).locator('li b').allTextContents();
+  const exits = names.filter((name) => name !== 'Maria');
+  await host.getByLabel('Fechar', { exact: true }).click();
+  await expect(host.locator('.pool-top h2')).toHaveText('R$ 600,00');
+  await expect(tv1.locator('.seat-show li').last()).toHaveCSS('opacity', '1');
+  await tv1.screenshot({ path: info.outputPath('sorteio.png') });
+  await phone.screenshot({ path: info.outputPath('lugares.png') });
+  await phone.getByLabel('Fechar', { exact: true }).click();
+  for (const page of [tv1, tv2]) await page.getByText('Voltar ao relógio').click();
+  await expect(tv1.getByLabel('Mesa em destaque nesta TV')).toHaveValue('-1');
+  await expect(tv1.locator('.tv-heading h2')).toHaveText('Mesa 1');
+  await expect(tv1.locator('.tv-chip-meter')).toContainText('30.000');
+  await expect(tv1.locator('.tv-chip-meter')).toContainText('60.000');
+  await expect(tv1.locator('.tv-heading h2')).toHaveText('Mesa 2', { timeout: 11000 });
+  await tv1.screenshot({ path: info.outputPath('tv-rodizio.png') });
+  for (const [index, page] of [tv1, tv2].entries()) {
+    await page.getByLabel('Mesa em destaque nesta TV').selectOption(String(index + 1));
+    await expect(page.locator('.tv-player')).toHaveCount(6);
+  }
+  await phone.getByText('Chama o VAR!').click();
+  for (const page of [tv1, tv2])
+    await expect(page.locator('.chorus')).toContainText(/Maria · Mesa [12]/);
+  await expect(tv2.locator('.chorus')).toHaveCSS('opacity', '1');
+  await tv2.screenshot({ path: info.outputPath('tv-mesa-2.png') });
+  await host.getByText('Iniciar', { exact: true }).click();
+  await expect(tv1.locator('.showtime')).toBeVisible();
+  for (const page of [tv1, tv2]) await page.getByText('Pular').click();
+  const eliminate = async (name: string) => {
+    await host.getByLabel('Gerenciar ' + name, { exact: true }).click();
+    await host.getByText('Eliminar jogador').click();
+    for (const page of [tv1, tv2]) {
+      await expect(page.locator('.tv-out')).toContainText(name);
+      await page.getByText('Pular').click();
+    }
+  };
+  await eliminate(exits[0]);
+  await expect(tv2.locator('.tv-player')).toHaveCount(5);
+  await eliminate(exits[1]);
+  for (const page of [tv1, tv2]) {
+    await expect(page.locator('.seat-show')).toContainText('Troca de mesa');
+    await expect(page.locator('.seat-moves')).toContainText('Mesa 2 · Lugar');
+    await expect(page.locator('.tv-player')).toHaveCount(5);
+    await page.getByText('Voltar ao relógio').click();
+  }
+  await expect(tv2.locator('.tv-chip-meter')).toContainText('estimativa');
+  await host.locator('nav').getByText('Fichas').click();
+  await host.getByText('Conferir mesas').click();
+  await host.getByLabel('Valor da Mesa 1').fill('27000');
+  await expect(host.getByText('Salvar contagem')).toBeDisabled();
+  await host.getByLabel('Valor da Mesa 2').fill('33000');
+  await host.getByText('Salvar contagem').click();
+  await expect(tv2.locator('.tv-chip-meter')).toContainText('33.000');
+  await host.locator('nav').getByText('Mesa').click();
+  await eliminate(exits[2]);
+  await expect(tv1.locator('.seat-show')).toContainText('Mesa final');
+  await expect(tv2.locator('.seat-show li')).toHaveCount(9);
+  await expect(phone.locator('.seat-bar')).toContainText('Mesa final');
+  await expect(tv1.locator('.seat-show li').last()).toHaveCSS('opacity', '1');
+  await tv1.screenshot({ path: info.outputPath('mesa-final.png') });
+  await expect(host.locator('.pool-top h2')).toHaveText('R$ 600,00');
+  await expect(host.getByText('Pausar', { exact: true })).toBeVisible();
+  await host.locator('nav').getByText('Blinds').click();
+  await host.locator('.levels .row').nth(6).getByText('Ir').click();
+  await host.locator('nav').getByText('Mesa').click();
+  await host.locator('.kit-reminder').click();
+  await host.getByText('Registrar troca ou conferir peças').click();
+  await host.getByText('Simular troca sugerida').click();
+  await expect(host.getByLabel('Em jogo · Branca')).toHaveValue('');
+  await expect(host.getByLabel('Em jogo · Verde')).toHaveValue('100');
+  await host.getByText('Salvar peças em jogo').click();
+  await expect(host.locator('.kit-phases > div').first()).toContainText('Fora de circulação');
+  await expect(host.locator('.kit-totals')).toContainText('60.000');
+  for (const page of [phone, tv1, tv2]) {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    await page.close();
+  }
+  expect(errors).toEqual([]);
+});
+
+test('efeitos na TV, prévias locais e estouro da bolha com Top 3', async ({ page }, info) => {
+  const errors: string[] = [];
+  const voices: string[] = [];
+  const recordings = new Set<string>();
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('response', (res) => {
+    if (res.ok() && /\/rebuy\d?-.*\.mp3/.test(res.url())) recordings.add(res.url());
+  });
+  page.on('request', (req) => {
+    if (req.url().endsWith('/api/voice')) voices.push(req.url());
+  });
+  const post = async (data: object) => {
+    const r = await page.request.post('/api/room', { data });
+    expect(r.ok()).toBeTruthy();
+    return r.json();
+  };
+  const login = 'testes-da-mesa';
+  let state = await post({ login });
+  const act = async (action: object) => {
+    state = await post({ revision: state.revision, action });
+  };
+  await act({ type: 'new', settings: state.state, reuseStructure: false });
+  for (const name of ['João', 'Duda', 'Vini', 'Carol', 'Rafa']) await act({ type: 'add', name });
+  await act({ type: 'toggle', field: 'registration' });
+  await page.goto('/');
+  await page.getByText('Modo TV').click();
+  const tv = page.locator('.tv');
+  const preview = async (name: string) => {
+    await tv.getByLabel('Som e efeitos').click();
+    await tv.locator('.scene-menu').getByText(name, { exact: true }).click();
+  };
+  await preview('Mesa final');
+  await expect(tv.locator('.seat-show.gala li')).toHaveCount(9);
+  await expect(tv.locator('[data-fx=final]')).toBeVisible();
+  await tv.getByText('Voltar ao relógio').click();
+  await preview('A bolha estourou!');
+  await expect(tv.locator('[data-fx=burst]')).toBeVisible();
+  await tv.getByText('Pular').click();
+  await preview('All-in!');
+  await expect(tv.locator('.chorus-aces i')).toHaveCount(2);
+  await expect(tv.locator('.chorus')).toContainText('×2');
+  await expect(tv.locator('.chorus')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(tv.locator('.chorus')).toHaveCSS('pointer-events', 'none');
+  await expect(tv.locator('.spot-credit')).toHaveCSS('opacity', '1');
+  const title = await tv.locator('.spot-title').boundingBox();
+  expect(Math.abs(title!.x + title!.width / 2 - page.viewportSize()!.width / 2)).toBeLessThan(2);
+  await page.screenshot({ path: info.outputPath('reacao.png') });
+  for (const [name, artwork] of [
+    ['Paga pra ver!', '.puck'],
+    ['Tá blefando!', '.bluff-mask'],
+    ['Chama o VAR!', '.replay'],
+    ['Tá dormindo?', '.alarm'],
+    ['Que mão!', '.chorus-aces'],
+  ]) {
+    await preview(name);
+    await expect(tv.locator('.chorus .spot-art ' + artwork)).toBeVisible();
+    await expect(tv.locator('.chorus canvas')).toBeVisible();
+  }
+  for (let i = 1; i <= 4; i++) {
+    await preview(i + 'º rebuy');
+    const scene = tv.locator('.spotlight[data-tier="' + i + '"]');
+    await expect(scene).toContainText(i + 'º Rebuy');
+    await expect(scene.locator('.bank-half')).toHaveCount(2 * Math.min(i, 3));
+    await expect(scene.locator('.spot-credit')).toHaveCSS('opacity', '1');
+    await expect.poll(() => recordings.size).toBe(i);
+    await page.screenshot({ path: info.outputPath('rebuy-' + i + '.png') });
+    await scene.getByText(/Pular/).click();
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await preview('2º rebuy');
+  await expect(tv.locator('[data-fx=rebuy]')).toBeHidden();
+  await expect(tv.locator('.spot-title')).toContainText('Rasga dinheiro!');
+  await tv.locator('.spot-skip').click();
+  await preview('Na bolha');
+  await expect(tv.locator('[data-fx=bubble]')).toBeHidden();
+  await expect(tv.locator('.show-body h2')).toContainText('Na bolha');
+  await tv.getByText('Pular').click();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  expect((await post({})).revision).toEqual(state.revision);
+  expect(voices).toHaveLength(0);
+  const id = state.state.players[0].id;
+  for (const [i, item] of ['rebuys25', 'rebuys50'].entries()) {
+    await act({ type: 'buy', item, id });
+    await expect(tv.locator('.spot-title')).toContainText(i + 1 + 'º Rebuy');
+    await expect(tv.locator('.spot-credit')).toContainText('João');
+  }
+  await expect(tv.locator('.spot-credit')).toContainText('R$ 125,00');
+  await tv.locator('.spot-skip').click();
+  const eliminate = async (i: number) => {
+    await act({ type: 'player', op: 'eliminate', id: state.state.players[i].id });
+    await expect(tv.locator('.tv-out')).toBeVisible();
+    await tv.getByText('Pular').click();
+  };
+  await eliminate(4);
+  await expect(tv.locator('.show-body')).toContainText('4 em jogo · 3 prêmios');
+  await expect(tv.locator('.show-body p')).toHaveCSS('opacity', '1');
+  await page.screenshot({ path: info.outputPath('bolha.png') });
+  await tv.getByText('Pular').click();
+  await eliminate(3);
+  await expect(tv.locator('[data-scene=three]')).toContainText('A bolha estourou!');
+  await expect(tv.locator('[data-fx=burst]')).toBeVisible();
+  await expect(tv.locator('.show-lineup > div').last()).toHaveCSS('opacity', '1');
+  await page.screenshot({ path: info.outputPath('estouro.png') });
+  await act({ type: 'player', op: 'restore', id: state.state.players[3].id });
+  await expect(tv.locator('.showtime')).toHaveCount(0);
+  expect(errors).toEqual([]);
 });

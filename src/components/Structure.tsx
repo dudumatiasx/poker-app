@@ -4,16 +4,24 @@ import { useState } from 'react';
 import { Pencil, Plus, Trash2, WandSparkles, ArrowUp, ArrowDown } from 'lucide-react';
 import type { BlindLevel } from '../types';
 import { blinds } from '../utils/game';
-import { chips } from '../utils/format';
+import { ChipLegend } from './ChipPlanner';
+import { autoSetup, kitFor, blindError } from '../utils/chipKit';
 import type { GameProps } from './Common';
 
 export function Structure({ s, view, send }: GameProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(s.blinds);
+  const [autoOrders, setAutoOrders] = useState<number[]>();
   const [builder, setBuilder] = useState(false);
   const [restart, setRestart] = useState(false);
   const [minutes, setMinutes] = useState(20);
   const current = s.blinds[s.currentLevel];
+  const issue =
+    editing && draft.some((l) => l.kind === 'level')
+      ? autoOrders
+        ? autoSetup(s, draft, autoOrders).error
+        : blindError(draft, kitFor(s))
+      : undefined;
   const match = draft.find((l) => l.id === current.id);
   const reset = restart || !match || current.durationMinutes !== match.durationMinutes;
   function move(i: number, delta: number) {
@@ -57,6 +65,7 @@ export function Structure({ s, view, send }: GameProps) {
             <div className="cluster">
               <button
                 onClick={() => {
+                  setAutoOrders(undefined);
                   setDraft(s.blinds);
                   setRestart(false);
                   setEditing(true);
@@ -73,9 +82,11 @@ export function Structure({ s, view, send }: GameProps) {
         </div>
         {builder && (
           <BlindBuilder
+            s={s}
             send={send}
             close={() => setBuilder(false)}
-            customize={(levels) => {
+            customize={(levels, orders) => {
+              setAutoOrders(orders);
               setDraft(levels);
               setMinutes(levels[0].durationMinutes);
               setRestart(true);
@@ -96,7 +107,7 @@ export function Structure({ s, view, send }: GameProps) {
                       ? 'Voltar ao nível 1 com o relógio pausado?'
                       : 'Reiniciar o nível atual com o relógio pausado?',
                   )) &&
-                (await send({ type: 'structure', levels: draft, restart }))
+                (await send({ type: 'structure', levels: draft, restart, autoOrders }))
               )
                 setEditing(false);
             }}
@@ -210,11 +221,22 @@ export function Structure({ s, view, send }: GameProps) {
                 <Plus /> Intervalo
               </button>
             </div>
+            {issue && (
+              <p className="red" role="alert">
+                {issue}
+              </p>
+            )}
+            {autoOrders && (
+              <p>
+                Ao salvar, as fichas serão recalculadas para {autoOrders[0]} jogadores, com 100 BB por
+                entrada.
+              </p>
+            )}
             <div className="cluster save-structure">
               <button type="button" onClick={() => setEditing(false)}>
                 Cancelar
               </button>
-              <button className="primary" disabled={!draft.some((l) => l.kind === 'level')}>
+              <button className="primary" disabled={!!issue || !draft.some((l) => l.kind === 'level')}>
                 Salvar estrutura
               </button>
             </div>
@@ -241,14 +263,7 @@ export function Structure({ s, view, send }: GameProps) {
           </div>
         )}
       </section>
-      <section className="panel row legend">
-        <h2>Fichas</h2>
-        <div className="cluster">
-          {[25, 100, 500, 1000].map((v) => (
-            <span key={v}>{chips(v)}</span>
-          ))}
-        </div>
-      </section>
+      <ChipLegend kit={kitFor(s)} />
     </div>
   );
 }

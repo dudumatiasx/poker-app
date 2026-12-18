@@ -1,3 +1,5 @@
+import { kitFor, describePack, issuedPieces, planKit } from '../utils/chipKit';
+import { seatLabel, seatOf } from '../utils/tables';
 import { PixCard } from './Pix';
 import { ReactionPad } from './Reactions';
 import { useState } from 'react';
@@ -22,6 +24,19 @@ import { ConfirmButton, Modal, type GameProps } from './Common';
 import { exportCsv } from './Money';
 import { Avatar, PhotoPicker } from './ProfilePhoto';
 
+function packetFor(s: GameProps['s'], item: Item) {
+  const kit = kitFor(s);
+  const packs = planKit(s, kit).packs;
+  if (!packs) return null;
+  const used = issuedPieces(s, packs);
+  const pack = packs[{ rebuys25: 1, rebuys50: 2, addon: 3 }[item]];
+  return pack.some((n, i) => n + used[i] > kit.stock[i]) ? (
+    <small className="gold">Confira o banco e faça troco antes de entregar.</small>
+  ) : (
+    <small>{describePack(pack, kit)}</small>
+  );
+}
+
 function Order({ t, s }: Pick<GameProps, 's'> & { t: Ticket }) {
   return (
     <div className="identity">
@@ -30,9 +45,16 @@ function Order({ t, s }: Pick<GameProps, 's'> & { t: Ticket }) {
         <strong>{t.name}</strong>
         <p>
           {t.item
-            ? describe(s, t.item) + ' · ' + chips(products(s)[t.item].stack) + ' fichas'
+            ? [
+                describe(s, t.item),
+                chips(products(s)[t.item].stack) + ' fichas',
+                seatLabel(s, t.playerId),
+              ]
+                .filter(Boolean)
+                .join(' · ')
             : 'Transferir celular · Confirme o número ' + t.pin}
         </p>
+        {t.item && packetFor(s, t.item)}
       </div>
     </div>
   );
@@ -99,6 +121,7 @@ export function Purchase({ p, s, send, view, close }: GameProps & { p: Player; c
             <span>
               {item.label}
               <small>{chips(item.stack)} fichas</small>
+              {host && packetFor(s, key)}
             </span>
             {key === 'addon' && p.addon ? 'Já usado' : brl(item.price)} <ChevronRight />
           </button>
@@ -237,9 +260,13 @@ export function Elimination({
   close,
 }: Pick<GameProps, 's' | 'send'> & { p: Player; close: () => void }) {
   const [by, setBy] = useState('');
-  const opponents = s.players.filter((o) => o.active && o.id !== p.id);
+  const table = seatOf(s, p.id)?.table;
+  const opponents = s.players
+    .filter((o) => o.active && o.id !== p.id)
+    .sort((a, b) => Number(seatOf(s, b.id)?.table === table) - Number(seatOf(s, a.id)?.table === table));
   return (
     <>
+      {p.active && table && <strong className="gold">{seatLabel(s, p.id)}</strong>}
       {p.active && opponents.length > 0 && (
         <label>
           Quem eliminou? (opcional)
@@ -248,6 +275,7 @@ export function Elimination({
             {opponents.map((o) => (
               <option key={o.id} value={o.id}>
                 {o.name}
+                {table && ' · Mesa ' + seatOf(s, o.id)?.table}
               </option>
             ))}
           </select>
@@ -374,6 +402,11 @@ export function Players(props: GameProps) {
   const [name, setName] = useState('');
   const { ranking, active, knockouts } = summary(s);
   const list = ranking.filter((p) => p.name.toLowerCase().includes(search.toLowerCase()));
+  if (sort === 'seat' && s.seating) {
+    const ids = s.seating.tables.flat();
+    const order = (p: Player) => (p.active ? ids.indexOf(p.id) : ids.length);
+    list.sort((a, b) => order(a) - order(b));
+  }
   if (sort === 'value') list.sort((a, b) => total(s, b) - total(s, a));
   if (sort === 'unpaid') list.sort((a, b) => balance(s, b) - balance(s, a));
   const selected = s.players.find((p) => p.id === dialog?.id);
@@ -411,6 +444,7 @@ export function Players(props: GameProps) {
           </label>
           <select aria-label="Ordenar jogadores" value={sort} onChange={(e) => setSort(e.target.value)}>
             <option value="rank">Classificação</option>
+            {s.seating && <option value="seat">Mesa e lugar</option>}
             <option value="value">Investimento</option>
             {host && <option value="unpaid">A receber</option>}
           </select>
@@ -441,7 +475,7 @@ export function Players(props: GameProps) {
                     {p.active
                       ? s.finished && active === 1
                         ? '1º · Campeão'
-                        : 'Em jogo'
+                        : seatLabel(s, p.id) || 'Em jogo'
                       : ranking.indexOf(p) + 1 + 'º · Eliminado'}
                   </small>
                 </div>

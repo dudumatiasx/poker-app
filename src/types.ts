@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 const amount = z.int().min(0).max(1000000);
 const positive = amount.min(1);
+const forecast = z.array(amount.max(10000)).length(4);
 const name = z
   .string()
   .trim()
@@ -72,6 +73,17 @@ export const command = z.discriminatedUnion('type', [
   z.object({ type: z.literal('cancel'), id }),
   z.object({ type: z.literal('decide'), id, accept: z.boolean() }),
   z.object({ type: z.literal('add'), name }),
+  z.object({ type: z.literal('drawTables') }),
+  z.object({
+    type: z.literal('kit'),
+    kit: z.object({
+      values: z.array(positive).length(5),
+      stock: z.array(amount.max(10000)).length(5),
+      orders: forecast,
+    }),
+  }),
+  z.object({ type: z.literal('countPieces'), used: z.array(amount.max(10000)).length(5) }),
+  z.object({ type: z.literal('countTables'), totals: z.array(z.int().nonnegative()).min(2).max(12) }),
   z.object({ type: z.literal('edit'), id, details }),
   z.object({ type: z.literal('buy'), id, item: product }),
   z.object({
@@ -91,7 +103,12 @@ export const command = z.discriminatedUnion('type', [
   z.object({ type: z.literal('adjust'), minutes: z.union([z.literal(-1), z.literal(1)]) }),
   z.object({ type: z.literal('clock'), op: z.enum(['start', 'pause', 'reset']) }),
   z.object({ type: z.literal('goto'), index: amount }),
-  z.object({ type: z.literal('structure'), levels, restart: z.boolean().optional() }),
+  z.object({
+    type: z.literal('structure'),
+    levels,
+    restart: z.boolean().optional(),
+    autoOrders: forecast.optional(),
+  }),
   z.object({
     type: z.literal('toggle'),
     field: z.enum(['registration', 'rebuys', 'addons', 'finished']),
@@ -111,7 +128,12 @@ export const command = z.discriminatedUnion('type', [
 export type Command = z.infer<typeof command>;
 export type Item = z.infer<typeof product>;
 export type Settings = z.infer<typeof settings>;
-export type Player = z.infer<typeof player> & { paid?: number; photoId?: string; knockedOutBy?: string };
+export type Player = z.infer<typeof player> & {
+  paid?: number;
+  photoId?: string;
+  knockedOutBy?: string;
+  outTable?: number;
+};
 export type BlindLevel = z.infer<typeof level>;
 export type TournamentState = Settings & {
   players: Player[];
@@ -119,6 +141,9 @@ export type TournamentState = Settings & {
   currentLevel: number;
   timer: { endsAt: number | null; remainingMs: number };
   startedAt?: number;
+  pieceDelta?: number[];
+  kit?: import('./utils/chipKit').ChipKit;
+  seating?: import('./utils/tables').Seating;
   reactionsMuted?: boolean;
   portraitsOff?: boolean;
   registration: boolean;

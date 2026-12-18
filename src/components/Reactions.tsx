@@ -1,14 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlarmClock, Drama, Flame, HandCoins, Radio, Spade, Video } from 'lucide-react';
-import { reactionDelay, reactionNames, reactions, type Reaction } from '../utils/show';
-import type { Player } from '../types';
-import { Avatar } from './ProfilePhoto';
+import { reactionDelay, reactionMs, reactionNames, reactions, type Reaction } from '../utils/show';
+import type { TournamentState, Player } from '../types';
+import { seatOf } from '../utils/tables';
+import { ReactionBanner } from './Spotlight';
 import { playCue } from '../utils/mixer';
 
-const icons = { call: HandCoins, bluff: Drama, var: Video, allin: Spade, slow: AlarmClock, nice: Flame };
+const icons = {
+  call: HandCoins,
+  bluff: Drama,
+  var: Video,
+  allin: Spade,
+  slow: AlarmClock,
+  nice: Flame,
+};
 export function ReactionPad({ active }: { active: boolean }) {
   const [until, setUntil] = useState(0);
   const [message, setMessage] = useState('');
+  const [sent, setSent] = useState<Reaction>();
   const [waiting, setWaiting] = useState(false);
   const [now, setNow] = useState(Date.now);
   const seconds = Math.max(0, Math.ceil((until - now) / 1000));
@@ -32,6 +41,7 @@ export function ReactionPad({ active }: { active: boolean }) {
         return;
       }
       setMessage('');
+      setSent(kind);
       setNow(Date.now());
       setUntil(Date.now() + reactionDelay);
       navigator.vibrate?.(24);
@@ -56,6 +66,7 @@ export function ReactionPad({ active }: { active: boolean }) {
             <button
               key={kind}
               data-reaction={kind}
+              data-sent={!!seconds && sent === kind}
               disabled={waiting || !!seconds || (!active && kind === 'allin')}
               onClick={() => press(kind)}
             >
@@ -71,20 +82,31 @@ export function ReactionPad({ active }: { active: boolean }) {
   );
 }
 
-type Chorus = { kind: Reaction; ids: string[]; at: number };
+type Chorus = { kind: Reaction; ids: string[]; serial: number };
 export function LiveReactions({
-  players,
+  s,
   audible,
   blocked,
   duringScene,
 }: {
-  players: Player[];
+  s: TournamentState;
   audible: boolean;
   blocked: boolean;
   duringScene: boolean;
 }) {
   const [chorus, setChorus] = useState<Chorus[]>([]);
   const current = chorus[0];
+  const sequence = useRef(0);
+  // A scene takes priority over a running reaction. Queue new arrivals until
+  // the centre is free, without restarting a cut-off voice or animation.
+  const playing = useRef<number>();
+  useEffect(() => {
+    if (duringScene && playing.current !== undefined) {
+      const interrupted = playing.current;
+      setChorus((q) => q.filter((item) => item.serial !== interrupted));
+    }
+    playing.current = !duringScene ? current?.serial : undefined;
+  }, [duringScene, current?.serial]);
   const heard = useRef<number>();
   const paused = useRef(blocked);
   paused.current = blocked;
@@ -94,12 +116,13 @@ export function LiveReactions({
       if (paused.current) return;
       const { kind, id } = JSON.parse(event.data);
       if (!reactions.includes(kind)) return;
-      const at = Date.now();
+      // Separate reactions can arrive within the same millisecond.
+      const serial = ++sequence.current;
       setChorus((queue) => {
         const same = queue.find((q) => q.kind === kind);
         if (same)
           return queue.map((q) => (q !== same ? q : { ...q, ids: [...new Set([...q.ids, id])] }));
-        return queue.length >= 2 ? queue : [...queue, { kind, ids: [id], at }];
+        return queue.length >= 2 ? queue : [...queue, { kind, ids: [id], serial }];
       });
     };
     return () => feed.close();
@@ -108,42 +131,51 @@ export function LiveReactions({
     if (blocked) setChorus([]);
   }, [blocked]);
   useEffect(() => {
-    if (!current) return;
-    const timeout = setTimeout(() => setChorus((q) => q.slice(1)), 3400);
+    if (!current || duringScene) return;
+    const timeout = setTimeout(() => setChorus((q) => q.slice(1)), reactionMs);
     return () => clearTimeout(timeout);
-  }, [current?.at]);
+  }, [current?.serial, duringScene]);
   useEffect(() => {
-    if (!current || blocked || !audible || heard.current === current.at) return;
-    heard.current = current.at;
+    if (!current || blocked || !audible || heard.current === current.serial) return;
+    heard.current = current.serial;
     return playCue(current.kind, { music: false, personal: false, voice: true });
-  }, [current?.at, audible, blocked]);
-  if (!current || blocked) return null;
-  const group = players.filter((p) => current.ids.includes(p.id));
+  }, [current?.serial, audible, blocked]);
+  if (!current || blocked || duringScene) return null;
+  const group = s.players.filter((p) => current.ids.includes(p.id));
   if (!group.length) return null;
-  const Icon = icons[current.kind];
+  const tables =
+    s.seating && s.seating.tables.length > 1
+      ? [...new Set(group.map((p) => seatOf(s, p.id)?.table).filter(Boolean))]
+      : [];
   return (
-    <div
-      className={duringScene ? 'chorus side' : 'chorus'}
-      key={current.at}
-      data-reaction={current.kind}
-      role="status"
-    >
-      <div className="chorus-faces">
-        {group.slice(0, 3).map((p) => (
-          <Avatar {...p} key={p.id} />
-        ))}
-      </div>
-      <div>
-        <small>
-          {group
-            .slice(0, 3)
-            .map((p) => p.name)
-            .join(' + ')}
-          {group.length > 3 ? ' + ' + (group.length - 3) : ''}
-        </small>
-        <b>{reactionNames[current.kind]}</b>
-      </div>
-      {group.length > 1 ? <strong key={group.length}>×{group.length}</strong> : <Icon />}
-    </div>
+    <ReactionBanner
+      key={current.serial}
+      kind={current.kind}
+      group={group}
+      origin={tables.length ? (tables.length === 1 ? 'Mesa ' : 'Mesas ') + tables.join(' + ') : ''}
+    />
   );
+}
+
+export function ReactionPreview({
+  players,
+  kind,
+  audible,
+  done,
+}: {
+  players: Player[];
+  kind: Reaction;
+  audible: boolean;
+  done: () => void;
+}) {
+  const close = useRef(done);
+  close.current = done;
+  useEffect(() => {
+    const timer = window.setTimeout(() => close.current(), reactionMs);
+    return () => clearTimeout(timer);
+  }, []);
+  useEffect(() => {
+    if (audible) return playCue(kind, { voice: true, music: false, personal: false });
+  }, [audible, kind]);
+  return <ReactionBanner kind={kind} group={players} origin="Prévia" />;
 }

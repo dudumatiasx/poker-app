@@ -68,7 +68,7 @@ test('rebuys, add-on, pagamento parcial, bloqueio e eliminação', () => {
   assert.throws(() => act('b', { type: 'request', item: 'rebuys25' }));
   host({ type: 'player', id, op: 'eliminate' });
   const { pool, paid, average, active, ranking } = summary(room.state);
-  assert.deepEqual([pool, paid, average, active, ranking[1].id], [175, 50, 10500, 1, id]);
+  assert.deepEqual([pool, paid, average, active, ranking[1].id], [175, 50, 17500, 1, id]);
   assert.throws(() => act('a', { type: 'request', item: 'rebuys50' }));
   host({ type: 'player', id, op: 'restore' });
   assert.equal(summary(room.state).active, 2);
@@ -78,11 +78,11 @@ test('relógio recupera níveis e intervalos e para no último', () => {
   const { room, host } = fixture();
   host({ type: 'clock', op: 'start' });
   const restored = JSON.parse(JSON.stringify(room));
-  advance(restored, 1000 + 190 * 60000 + 500);
-  assert.equal(restored.state.currentLevel, 10);
-  assert.equal(restored.state.timer.endsAt, 1000 + 210 * 60000);
+  advance(restored, 1000 + 100 * 60000 + 500);
+  assert.equal(restored.state.currentLevel, 7);
+  assert.equal(restored.state.timer.endsAt, 1000 + 115 * 60000);
   advance(restored, 1000 + 360 * 60000);
-  assert.equal(restored.state.currentLevel, 17);
+  assert.equal(restored.state.currentLevel, 19);
   assert.deepEqual(restored.state.timer, { endsAt: null, remainingMs: 0 });
 });
 

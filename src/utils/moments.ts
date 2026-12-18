@@ -2,7 +2,8 @@ import type { Player, TournamentState } from '../types';
 import { summary } from './game';
 import type { Scene } from './show';
 
-export type Moment = { kind: Scene; id?: string; stamp?: number; demo?: boolean };
+export type SceneMoment = { kind: Scene; id?: string; stamp?: number; demo?: boolean; paid?: number };
+export type Moment = SceneMoment | { kind: 'tables'; stamp: number; finalists?: number; demo?: boolean };
 export const rebuys = (p: Player) => p.rebuys25 + p.rebuys50;
 
 export function moments(before: TournamentState, s: TournamentState) {
@@ -27,16 +28,47 @@ export function moments(before: TournamentState, s: TournamentState) {
       result.push({ kind: 'rebuy', id: p.id, stamp: rebuys(p) });
     else if (p.active && p.addon && !was.addon) result.push({ kind: 'addon', id: p.id });
   }
+  const change = s.seating?.update;
+  if (
+    change &&
+    change.version !== before.seating?.update.version &&
+    (change.kind !== 'undo' || change.moves.length)
+  ) {
+    result.push({
+      kind: 'tables',
+      stamp: change.version,
+      finalists: change.kind === 'final' ? active : undefined,
+    });
+  }
+  if (before.rebuys && !s.rebuys && s.startedAt && active > 1) result.push({ kind: 'freeze' });
   const exit = previous > active && result.some((m) => m.kind === 'ko');
-  if (exit && active === 3) result.push({ kind: 'three' });
-  else if (exit && active === 2) result.push({ kind: 'duel' });
-  else if ((exit || before.registration) && !s.registration && active === s.percentages.length + 1)
-    result.push({ kind: 'bubble' });
+  const places = s.percentages.length;
+  const onBubble = active === places + 1;
+  const reachedBubble =
+    exit || (before.registration && !s.registration && !s.players.some((p) => !p.active));
+  const paid = exit && !s.registration && previous > places && active <= places ? places : undefined;
+  if (reachedBubble && onBubble) {
+    result.push({ kind: 'bubble', stamp: places });
+  } else if (exit && (active === 3 || active === 2)) {
+    result.push({ kind: active === 3 ? 'three' : 'duel', paid });
+  } else if (paid && active > 1) {
+    result.push({ kind: 'burst', paid, stamp: active });
+  }
   return result;
 }
 
 export function valid(m: Moment, s: TournamentState) {
   if (m.demo) return true;
+  if (m.kind === 'tables') {
+    const change = s.seating?.update;
+    return (
+      !s.finished &&
+      change?.version === m.stamp &&
+      (m.finalists === undefined || m.finalists === s.players.filter((p) => p.active).length) &&
+      (change.kind !== 'move' ||
+        change.moves.some((move) => s.players.some((p) => p.id === move.id && p.active)))
+    );
+  }
   const p = s.players.find((p) => p.id === m.id);
   const active = s.players.filter((o) => o.active).length;
   if (s.finished) return m.kind === 'champ' && active === 1 && p?.active;
@@ -48,7 +80,11 @@ export function valid(m: Moment, s: TournamentState) {
     case 'duel':
       return active === 2;
     case 'bubble':
-      return !s.registration && active === s.percentages.length + 1;
+      return active === s.percentages.length + 1 && m.stamp === s.percentages.length;
+    case 'burst':
+      return !s.registration && active > 1 && s.percentages.length === m.paid && active === m.stamp;
+    case 'freeze':
+      return !s.rebuys && active > 1;
     case 'rebuy':
       return p?.active && rebuys(p) === m.stamp;
     case 'addon':

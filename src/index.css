@@ -973,30 +973,6 @@ small {
 .counts {
   font-size: 14px;
 }
-.legend span {
-  width: 46px;
-  height: 46px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: #ddd;
-  color: #121212;
-  border: 4px dashed #fff;
-  font-size: 12px;
-  font-weight: 700;
-}
-.legend span:nth-child(2) {
-  background: #225cc5;
-  color: #fff;
-}
-.legend span:nth-child(3) {
-  background: #b3291a;
-  color: #fff;
-}
-.legend span:nth-child(4) {
-  background: #10744a;
-  color: #fff;
-}
 .levels > .row {
   display: grid;
   grid-template-columns: 1fr 1fr 75px auto;
@@ -1193,9 +1169,6 @@ details button {
   .search select {
     max-width: 44%;
   }
-  .legend {
-    flex-wrap: wrap;
-  }
   .level-edit {
     display: grid;
     grid-template-columns: 1fr 1fr 42px;
@@ -1372,7 +1345,7 @@ button[aria-pressed='true'] {
   flex-wrap: wrap;
 }
 .presets {
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, minmax(0,1fr));
 }
 .presets button {
   flex-direction: column;

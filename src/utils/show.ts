@@ -9,6 +9,14 @@ export const reactionNames: Record<Reaction, string> = {
   allin: 'All-in!',
 };
 export const reactionDelay = 5000;
+export const reactionMs = 3400;
+export const rebuyTier = (count: number) => Math.min(4, Math.max(1, count));
+export const rebuyNames = [
+  'Mais uma vida!',
+  'Rasga dinheiro!',
+  'Limite estourado!',
+  'Dinheiro infinito!',
+];
 export const scenes = [
   'ko',
   'three',
@@ -18,6 +26,8 @@ export const scenes = [
   'rebuy',
   'addon',
   'bubble',
+  'burst',
+  'freeze',
   'pause',
   'back',
 ] as const;
@@ -31,6 +41,8 @@ export const sceneNames: Record<Scene, string> = {
   rebuy: 'Rebuy',
   addon: 'Add-on',
   bubble: 'Na bolha',
+  burst: 'A bolha estourou!',
+  freeze: 'Fim dos rebuys',
   pause: 'Intervalo',
   back: 'Voltamos!',
 };

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="216" viewBox="0 0 480 216">
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="1" y2=".3">
+      <stop stop-color="#bde996"/><stop offset=".35" stop-color="#e9ffb7"/><stop offset=".55" stop-color="#8ed997"/><stop offset=".88" stop-color="#ddffbb"/><stop offset="1" stop-color="#a3db8a"/>
+    </linearGradient>
+    <pattern id="weave" width="32" height="13" patternUnits="userSpaceOnUse">
+      <path d="M-16 8 Q-8 -6 0 8 T16 8 32 8 48 8 M-16 4 Q-8 18 0 4 T16 4 32 4 48 4" fill="none" stroke="#14744d" stroke-width=".8"/>
+    </pattern>
+    <g id="crest">
+      <circle r="49" fill="#e3ffb5" stroke="#18683b" stroke-width="3"/>
+      <circle r="43" fill="#0f5336" stroke="#238355" stroke-width="6" stroke-dasharray="4 3"/>
+      <circle r="35" fill="none" stroke="#c6ec89" stroke-width="2"/>
+      <text font-family="Georgia,serif" text-anchor="middle" font-weight="bold" fill="#e3ffad" font-size="37" y="12">R$</text>
+    </g>
+    <g id="side">
+      <path d="M25 54Q49 54 49 25H145Q130 108 145 191H49Q49 162 25 162Z" fill="#bdeb8f" stroke="#075333" stroke-width="4"/>
+      <ellipse cx="92" cy="108" rx="66" ry="59" fill="url(#weave)" stroke="#288546" stroke-width="7" stroke-dasharray="2 2"/>
+      <use href="#crest" x="92" y="108"/>
+      <path d="M56 38H126M56 177H126" stroke="#0a6432" stroke-width="7" stroke-dasharray="3"/>
+      <path d="M27 14l12 13-12 12-12-12zM27 177l12 12-12 13-12-13z" fill="#145735"/>
+    </g>
+  </defs>
+  <path fill="url(#paper)" d="M0 0H480V216H0Z"/>
+  <path fill="url(#weave)" opacity=".65" d="M10 10H470V206H10Z"/>
+  <rect x="10" y="10" width="460" height="196" stroke="#084833" fill="none" stroke-width="6"/>
+  <rect x="16" y="16" width="448" height="184" stroke="#084833" fill="none" stroke-width="2"/>
+  <use href="#side"/><use href="#side" transform="translate(296)"/>
+  <path d="M453 14l12 13-12 12-12-12zM453 177l12 12-12 13-12-13z" fill="#145735"/>
+  <g transform="translate(240 108)">
+    <circle r="80" fill="#0b503a" stroke="#cded8a" stroke-width="5"/>
+    <circle r="71" fill="none" stroke="#bdef88" stroke-width="10" stroke-dasharray="4 3"/>
+    <circle r="58" fill="none" stroke="#bdef88" stroke-width="3"/>
+    <path d="M0 -47C-17 -24 -45 -13 -41 10C-37 32 -15 31 -6 20Q-8 32 -19 39H19Q8 32 6 20C15 31 37 32 41 10C45 -13 17 -24 0 -47" fill="#e7fda9"/>
+  </g>
+</svg>

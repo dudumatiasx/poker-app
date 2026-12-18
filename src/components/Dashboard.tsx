@@ -1,3 +1,4 @@
+import { exchangeReminder } from '../utils/chipKit';
 import { brl, chips } from '../utils/format';
 import { useState } from 'react';
 import {
@@ -12,10 +13,12 @@ import {
   Settings as Gear,
 } from 'lucide-react';
 import { Brand, type GameProps } from './Common';
+import { SeatBar } from './Seating';
 import { Clock } from './Clock';
 import { unlock } from '../utils/sound';
 import { Pool } from './Money';
 import { MySeat, Players, Queue } from './Players';
+import { ChipPlanner } from './ChipPlanner';
 import { Structure } from './Structure';
 import { History, Invite, Settings } from './Settings';
 
@@ -26,13 +29,16 @@ export function Dashboard(props: GameProps) {
   const [modal, setModal] = useState<'settings' | 'invite' | 'prices'>();
   const [tv, setTv] = useState(false);
   const stages = s.blinds.filter((l) => l.kind === 'level');
+  const reminder = host && tab === 'Mesa' && !tv ? exchangeReminder(s) : undefined;
   const uniform = stages.every((l) => l.durationMinutes === stages[0].durationMinutes);
   const close = () => setModal(undefined);
-  function openTV() {
+  async function openTV() {
     if (host) unlock();
     setTab('Mesa');
+    // WebKit can put the fullscreen document above an already-open modal.
+    // Mount the TV after the transition, including when fullscreen was denied.
+    await document.documentElement.requestFullscreen?.().catch(() => {});
     setTv(true);
-    document.documentElement.requestFullscreen?.().catch(() => {});
   }
   function closeTV() {
     setTv(false);
@@ -47,6 +53,7 @@ export function Dashboard(props: GameProps) {
             {[
               { label: 'Mesa', Icon: LayoutDashboard },
               { label: 'Blinds', Icon: Layers },
+              { label: 'Fichas', Icon: Coins },
               ...(host ? [{ label: 'Histórico', Icon: HistoryIcon }] : []),
             ].map(({ label, Icon }) => (
               <button key={label} aria-current={tab === label} onClick={() => setTab(label)}>
@@ -112,6 +119,13 @@ export function Dashboard(props: GameProps) {
             </button>
           </div>
         )}
+        {reminder && (
+          <button className="kit-reminder" onClick={() => setTab('Fichas')}>
+            <Coins />
+            Troca entre mãos · {reminder} · Conferir fichas
+          </button>
+        )}
+        {tab === 'Mesa' && !tv && <SeatBar {...props} />}
         {host && !tv && <Queue {...props} />}
         <div hidden={tab !== 'Mesa'}>
           <div className={'game-grid' + (host ? '' : ' mobile-seat')}>
@@ -126,6 +140,7 @@ export function Dashboard(props: GameProps) {
             </a>
           )}
         </div>
+        {tab === 'Fichas' && <ChipPlanner {...props} />}
         {tab === 'Blinds' && <Structure {...props} />}
         {tab === 'Histórico' && <History {...props} />}
       </main>

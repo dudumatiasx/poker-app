@@ -1,3 +1,4 @@
+import { bb, exchangeReminder } from '../utils/chipKit';
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ChevronLeft,
@@ -19,6 +20,8 @@ import { ErrorMessage, Modal, type GameProps } from './Common';
 import { Avatar } from './ProfilePhoto';
 import { Elimination, Purchase, Queue } from './Players';
 import { FinishButton } from './Settings';
+import { capacity, occupied, seatLabel, tableChips } from '../utils/tables';
+import { SeatBar } from './Seating';
 import { TVMoments } from './TVMoments';
 
 type Stats = ReturnType<typeof summary>;
@@ -60,16 +63,33 @@ function useScreen() {
 
 function Board({
   stats,
-  s,
+  props,
   manage,
   fun,
 }: {
   stats: Stats;
-  s: GameProps['s'];
+  props: GameProps;
   manage?: (id: string) => void;
   fun: boolean;
 }) {
-  const { ranking, active, knockouts } = stats;
+  const { s, view } = props;
+  const { active, knockouts } = stats;
+  const tables = s.seating?.tables;
+  const [filter, setFilter] = useState(-1);
+  const [group, setGroup] = useState(0);
+  const multi = !s.finished && tables && tables.length > 1;
+  const rotating = multi && filter === -1;
+  const groups = rotating ? tables.length + Number(active < stats.ranking.length) : 1;
+  const current = group % groups;
+  const focusIndex = rotating ? current : filter - 1;
+  const focus = multi ? tables[focusIndex] : undefined;
+  const eliminated = rotating && current === tables.length;
+  const ranking = focus
+    ? occupied(focus).map((id) => s.players.find((p) => p.id === id)!)
+    : eliminated
+      ? stats.ranking.slice(active)
+      : stats.ranking;
+  const { totals, estimated } = tableChips(s);
   const pagination = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState(9);
@@ -93,19 +113,86 @@ function Board({
     return () => observer.disconnect();
   }, [ranking.length, ranking[page * size]?.id]);
   useEffect(() => {
-    if (paused || pages < 2) return;
-    const id = setInterval(() => setIndex((i) => (i + 1) % pages), 8000);
-    return () => clearInterval(id);
-  }, [pages, paused]);
+    if (pages === 1 && paused) {
+      setPaused(false);
+      return;
+    }
+    if (paused || (pages < 2 && groups === 1)) return;
+    const id = window.setTimeout(() => {
+      if (page + 1 === pages) {
+        setIndex(0);
+        setGroup((current + 1) % groups);
+      } else setIndex(page + 1);
+    }, 8000);
+    return () => clearTimeout(id);
+  }, [pages, page, current, groups, paused, filter]);
   const champion = s.finished && active === 1;
   const Row = manage ? 'button' : 'div';
   return (
     <aside className="tv-board">
       <div className="row tv-heading">
-        <h2>Jogadores</h2>
+        <h2>
+          {focus
+            ? 'Mesa ' + (focusIndex + 1)
+            : eliminated
+              ? 'Eliminados'
+              : tables?.length === 1 && !s.finished
+                ? 'Mesa final'
+                : 'Jogadores'}
+        </h2>
         <span>
-          {active} de {ranking.length} {s.finished ? 'na final' : 'em jogo'}
+          {focus
+            ? ranking.length + ' na mesa · ' + active + ' em jogo'
+            : active + ' de ' + stats.ranking.length + (s.finished ? ' na final' : ' em jogo')}
         </span>
+      </div>
+      {!s.finished && active > 0 && (tables || (view.role === 'host' && active > capacity)) && (
+        <div className="tv-seating">
+          {tables && tables.length > 1 && (
+            <select
+              aria-label="Mesa em destaque nesta TV"
+              value={rotating ? -1 : focus ? filter : 0}
+              onChange={(e) => {
+                setFilter(Number(e.target.value));
+                setGroup(0);
+                setIndex(0);
+                setPaused(false);
+              }}
+            >
+              <option value={-1}>Rodízio · 8 s</option>
+              <option value={0}>Todas as mesas</option>
+              {tables.map((table, i) => (
+                <option key={i} value={i + 1}>
+                  Mesa {i + 1} · {occupied(table).length} em jogo
+                </option>
+              ))}
+            </select>
+          )}
+          <SeatBar {...props} tv />
+        </div>
+      )}
+      <div className="tv-chip-meter">
+        {focus && (
+          <div>
+            <small>{estimated ? 'Na mesa · estimativa' : 'Fichas na mesa'}</small>
+            <strong>
+              {estimated && '≈ '}
+              {chips(totals[focusIndex])}
+            </strong>
+          </div>
+        )}
+        <div>
+          <small>Fichas no jogo</small>
+          <strong>{chips(stats.issued)}</strong>
+        </div>
+        {!focus && (
+          <div>
+            <small>Rebuys · Add-ons</small>
+            <strong>
+              {stats.small + stats.big} · {stats.addons}
+            </strong>
+          </div>
+        )}
       </div>
       <div className="row tv-columns">
         <span>Participante</span>Investido
@@ -133,12 +220,12 @@ function Board({
                 <b title={p.name}>{p.name}</b>
                 <small>
                   {!p.active
-                    ? page * size + i + 1 + 'º · Eliminado'
+                    ? (eliminated ? active : 0) + page * size + i + 1 + 'º · Eliminado'
                     : champion
                       ? 'Campeão'
                       : s.finished
                         ? 'Finalista'
-                        : 'Em jogo'}
+                        : seatLabel(s, p.id) || 'Em jogo'}
                   {ko && ' · ' + ko + ' KO'}
                 </small>
               </span>
@@ -201,7 +288,7 @@ function Highlights({ stats, s, fun }: { stats: Stats; s: GameProps['s']; fun: b
     const id = setInterval(() => setIndex((i) => i + 1), 7500);
     return () => clearInterval(id);
   }, []);
-  const slides = [['Fichas na mesa', small + big + ' rebuys · ' + addons + ' add-ons']];
+  const slides = [['Compras do torneio', small + big + ' rebuys · ' + addons + ' add-ons']];
   if (!s.finished && active === 2 && ranking.length > 2)
     slides.unshift(['Heads-up', ranking[0].name + ' × ' + ranking[1].name]);
   if (!s.finished && !s.registration && active === s.percentages.length + 1)
@@ -230,6 +317,8 @@ function Highlights({ stats, s, fun }: { stats: Stats; s: GameProps['s']; fun: b
     ranking.map((p) => p.rebuys25 + p.rebuys50),
     'rebuy',
   );
+  const reminder = exchangeReminder(s);
+  if (reminder) slides.unshift(['Troca entre mãos', reminder]);
   const [label, detail] = slides[index % slides.length];
   return (
     <div className="tv-highlight">
@@ -257,6 +346,7 @@ export function TableTV(props: TVProps) {
   const { active, pool, ranking, average } = stats;
   const winner = s.finished && active === 1 ? ranking[0] : undefined;
   const payouts = prizes(pool, prizeSplit(s));
+  const currentBig = s.blinds[s.currentLevel].bigBlind;
   const rest = s.blinds.slice(s.currentLevel + 1);
   const nextBreak = rest.findIndex((l) => l.kind === 'break');
   const untilBreak = rest
@@ -365,7 +455,7 @@ export function TableTV(props: TVProps) {
           </div>
           <div>
             <Coins />
-            <small>Stack médio</small>
+            <small>Stack médio{currentBig && active > 0 ? ' · ' + bb(average, currentBig) : ''}</small>
             <strong>{chips(average)}</strong>
           </div>
           {s.registration && !s.finished && (
@@ -394,7 +484,12 @@ export function TableTV(props: TVProps) {
           </div>
         )}
       </section>
-      <Board stats={stats} s={s} fun={fun} manage={host && !s.finished ? setSelected : undefined} />
+      <Board
+        stats={stats}
+        props={props}
+        fun={fun}
+        manage={host && !s.finished ? setSelected : undefined}
+      />
       <TVMoments {...props} fun={fun} settings={settings} close={() => setSettings(false)} />
       {host && orders && view.queue.length > 0 && (
         <Modal title="Pedidos da mesa" close={() => setOrders(false)} wide>

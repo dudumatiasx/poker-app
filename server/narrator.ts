@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { TournamentState } from '../src/types';
 import { summary } from '../src/utils/game';
+import { rebuyTier } from '../src/utils/show';
 
 const cue = z
   .object({
@@ -40,10 +41,7 @@ export function script(s: TournamentState, body: unknown) {
   if (!p) return;
   const n = nickname(p.name);
   const rebuys = p.rebuys25 + p.rebuys50;
-  if (kind === 'rebuy' && p.active && rebuys) {
-    if (rebuys > 1) return '[laughs] De novo, ' + n + '? [teasing] Já decorou a chave do Pix?';
-    return '[mischievously] Chegou o Pix do ' + n + '! [shouts] Manda ficha!';
-  }
+  if (kind === 'rebuy' && p.active && rebuys) return rebuyLine(n, rebuys);
   if (kind !== 'ko' || p.active) return;
   const attacker = ranking.find((o) => o.id === p.knockedOutBy);
   const place = ranking.indexOf(p) + 1;
@@ -64,6 +62,23 @@ export function script(s: TournamentState, body: unknown) {
     '[laughs] Já era, ' + n + '! [teasing] Vai lá buscar o gelo.',
     '[whispers] Silêncio... [serious] um minuto de silêncio pelas fichas de ' + n + '.',
   ][(ranking.length - place) % 3];
+}
+
+function rebuyLine(n: string, count: number) {
+  switch (rebuyTier(count)) {
+    case 1:
+      return '[teasing] Ih, ' + n + '... vai perder mais dinheiro?';
+    case 2:
+      return '[incredulous] De novo, ' + n + '? [laughs] Tá rasgando dinheiro!';
+    case 3:
+      return '[excited] Chamem o gerente! [laughs] ' + n + ' estourou o limite!';
+    default:
+      return [
+        '[incredulous] De onde vem tanta grana, ' + n + '? [shouts] Dinheiro infinito!',
+        '[whispers] Ô ' + n + '... [laughs] tu já decorou a chave do Pix?',
+        '[teasing] ' + n + ', tu veio jogar ou patrocinar a mesa?',
+      ][(count - 4) % 3];
+  }
 }
 
 export function narrator(key: string | undefined, voice = 'FOhTvAmqIK234DPck9zT') {
