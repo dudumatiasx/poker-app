@@ -46,7 +46,7 @@
   color: var(--mint);
 }
 .reaction-keys {
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   margin: 12px 0 6px;
   gap: 6px;
 }
@@ -74,7 +74,27 @@
 [data-reaction='var'] {
   --accent: #7bccfa;
 }
+[data-reaction='lucky'] {
+  --accent: #baf574;
+}
+[data-reaction='tilt'] {
+  --accent: #ff8496;
+}
+[data-reaction='river'] {
+  --accent: #70efff;
+}
+[data-reaction='stamp'] {
+  --accent: #ff8a79;
+}
+[data-reaction='laugh'] {
+  --accent: #ffdc61;
+}
+.reaction-keys button:nth-last-child(2):nth-child(3n + 1),
+.reaction-keys button:last-child:nth-child(3n + 2) {
+  grid-column: span 3;
+}
 .reaction-keys button {
+  grid-column: span 2;
   padding: 10px 1px;
   flex-direction: column;
   font-size: clamp(11px, 3vw, 13px);
@@ -810,6 +830,14 @@
 /* Reaction pad */
 .test-reactions button {
   color: var(--accent);
+}
+.test-reactions button:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+@media (max-width: 390px) {
+  .test-reactions button {
+    padding-inline: 6px;
+  }
 }
 .reaction-keys button {
   position: relative;

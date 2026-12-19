@@ -1,4 +1,16 @@
-export const reactions = ['call', 'bluff', 'var', 'nice', 'slow', 'allin'] as const;
+export const reactions = [
+  'call',
+  'bluff',
+  'var',
+  'nice',
+  'slow',
+  'allin',
+  'lucky',
+  'tilt',
+  'river',
+  'stamp',
+  'laugh',
+] as const;
 export type Reaction = (typeof reactions)[number];
 export const reactionNames: Record<Reaction, string> = {
   call: 'Paga pra ver!',
@@ -7,6 +19,11 @@ export const reactionNames: Record<Reaction, string> = {
   nice: 'Que mão!',
   slow: 'Tá dormindo?',
   allin: 'All-in!',
+  lucky: 'Que cagada!',
+  tilt: 'Tiltou!',
+  river: 'Salvo no river!',
+  stamp: 'SE FUDEU, IRMÃO!',
+  laugh: 'KKKKKK!',
 };
 export const reactionDelay = 5000;
 export const reactionMs = 3400;

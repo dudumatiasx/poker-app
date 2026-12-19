@@ -970,3 +970,418 @@
     mask-composite: intersect;
   }
 }
+
+/* The last reel locks just as the gold coins fan out. */
+.spotlight[data-reaction='lucky'] {
+  --accent: #c4ff66;
+  --ink: #197f30;
+  --edge: #042b19;
+}
+.jackpot {
+  position: relative;
+  display: flex;
+  width: 37em;
+  height: 21em;
+  padding: 3.1em 1.8em;
+  gap: 0.55em;
+  top: -2em;
+  rotate: -6deg;
+  border-radius: 3.5em;
+  background: linear-gradient(135deg, #1d7e38, #04372d 45%, #0a7945);
+  box-shadow:
+    inset 0 0 0 0.3em #fff8ce,
+    inset 0 0 0 0.85em #ffb113,
+    inset 0 0 0 1.1em #99431c,
+    0 0.8em #b65916,
+    0 1.1em #481923;
+  animation:
+    spot-pop 0.38s both,
+    jackpot-win 0.58s 0.83s ease-out 4;
+}
+.jackpot::before,
+.jackpot::after {
+  content: '';
+  position: absolute;
+  inset: 1em 2.85em auto;
+  height: 2.1em;
+  background: radial-gradient(circle, #fff 12%, #ffea68 26%, #fff43740 44%, transparent 61%)
+    center / 8.333% 100%;
+  animation: recording 0.51s ease-in-out infinite alternate;
+}
+.jackpot::after {
+  top: auto;
+  bottom: 1em;
+  animation-direction: alternate-reverse;
+}
+.jackpot-lever {
+  position: absolute;
+  top: -1.5em;
+  right: -2.9em;
+  width: 1.65em;
+  height: 13em;
+  border-radius: 2em;
+  background: linear-gradient(90deg, #715472, #fff 38%, #9196ae 70%, #483144);
+  transform-origin: bottom;
+  rotate: 12deg;
+  animation: pull-lever 0.48s 0.08s ease-out;
+}
+.jackpot-lever::before,
+.jackpot-lever::after {
+  content: '';
+  position: absolute;
+  inset: auto -0.9em -1em -1.7em;
+  height: 4em;
+  border-radius: 0 1em 1em 0;
+  background: linear-gradient(#b3710e, #fffa9c, #ec9d1d, #8a4016);
+}
+.jackpot-lever::after {
+  inset: -2em auto auto -1.9em;
+  width: 5.5em;
+  height: 5.5em;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 32% 21%,
+    #fff 2%,
+    #ff5049 19%,
+    #db0835 46%,
+    #660e21 72%,
+    #ff814c
+  );
+}
+.jackpot-reel {
+  overflow: hidden;
+  flex: 1;
+  border-radius: 1.3em;
+  background: linear-gradient(#b58f60, #fff 35%, #fff8ec 64%, #b79575);
+  box-shadow:
+    inset 0 0.3em 1.4em #552800ad,
+    0 0 0 0.26em #160f19;
+}
+.jackpot-reel b {
+  display: grid;
+  height: 500%;
+  grid-template-rows: repeat(5, 1fr);
+  transform: translateY(-80%);
+  animation: spin-reel 0.51s 0.12s cubic-bezier(0.23, 0.53, 0.29, 1.12) both;
+}
+.jackpot-reel:nth-child(3) b {
+  animation-duration: 0.63s;
+}
+.jackpot-reel:nth-child(4) b {
+  animation-duration: 0.75s;
+}
+.jackpot-reel span {
+  display: grid;
+  place-items: center;
+  font: 400 12em/1 serif;
+  color: #152039;
+}
+.jackpot-reel span:is(:first-child, :last-child) {
+  font-family: Anton, sans-serif;
+  transform: skew(-6deg);
+  color: #ef1442;
+  text-shadow:
+    0 0.04em #8a1220,
+    0.02em 0.06em #feae3c;
+}
+@keyframes spin-reel {
+  from {
+    transform: translateY(0);
+  }
+}
+@keyframes pull-lever {
+  50% {
+    transform: scaleY(0.18);
+  }
+}
+@keyframes jackpot-win {
+  32% {
+    scale: 1.09;
+    filter: drop-shadow(0 0 1.3em #ffe631);
+  }
+}
+@keyframes spot-pop {
+  from {
+    scale: 0.3;
+    opacity: 0;
+  }
+  70% {
+    scale: 1.12;
+    opacity: 1;
+  }
+  to {
+    scale: 1;
+  }
+}
+
+/* The lit fuse follows the shaking bomb. */
+.spotlight[data-reaction='tilt'] {
+  --accent: #ff8664;
+  --ink: #ce1529;
+  --edge: #3d0814;
+}
+.spotlight[data-reaction='tilt'] .spot-title b {
+  font-size: 14em;
+}
+.tilt-bomb {
+  position: absolute;
+  width: 34em;
+  height: 34em;
+  top: -8em;
+  transform-origin: 50% 68%;
+  animation:
+    spot-pop 0.34s both,
+    tilt-rattle 0.19s 0.31s infinite;
+}
+.tilt-spark {
+  transform-origin: 272px 53px;
+  filter: drop-shadow(0 0 9px #ffa219);
+  animation: fuse-spark 0.27s linear infinite;
+}
+@keyframes tilt-rattle {
+  0%,
+  100% {
+    transform: rotate(3deg);
+  }
+  31% {
+    transform: rotate(-4deg) translateY(-0.45em);
+  }
+  63% {
+    transform: rotate(1deg) translate(0.4em, 0.25em);
+  }
+  87% {
+    transform: rotate(-1deg);
+  }
+}
+@keyframes fuse-spark {
+  50% {
+    transform: rotate(38deg) scale(0.64);
+  }
+  to {
+    transform: rotate(90deg);
+  }
+}
+
+/* Both sides of the life ring bob together around the ace. */
+.spotlight[data-reaction='river'] {
+  --accent: #69f8ff;
+  --ink: #0879c1;
+  --edge: #052446;
+}
+.spotlight[data-reaction='river'] .spot-title b {
+  font-size: 10.6em;
+}
+.river-rescue {
+  position: relative;
+  width: 40em;
+  height: 30em;
+  animation:
+    spot-pop 0.45s both,
+    river-bob 1.45s 0.4s ease-in-out infinite;
+}
+.river-rescue .chorus-aces {
+  position: absolute;
+  top: -3em;
+  height: 29em;
+  left: 13em;
+  animation: none;
+  clip-path: inset(-30% -40% -20%);
+}
+.river-rescue .chorus-aces i {
+  animation-name: river-catch;
+}
+.buoy {
+  position: absolute;
+  width: 100%;
+  height: 18em;
+  top: 10em;
+  border-radius: 50%;
+  background:
+    radial-gradient(
+      ellipse closest-side,
+      transparent 47%,
+      #430c28c4 48%,
+      transparent 64%,
+      #fff9 74%,
+      transparent 80%,
+      #35042799 97%
+    ),
+    repeating-conic-gradient(from -23deg, #fb2632 0 46deg, #fff5eb 46deg 90deg);
+  mask-image: radial-gradient(ellipse closest-side, transparent 47%, black 48%);
+}
+.buoy.front {
+  clip-path: inset(49% 0 0);
+}
+@keyframes river-bob {
+  25% {
+    transform: translateY(-1.4em) rotate(-5deg);
+  }
+  75% {
+    transform: translateY(0.15em) rotate(4deg);
+  }
+}
+@keyframes river-catch {
+  from {
+    transform: translateY(77%) rotate(19deg);
+  }
+  to {
+    transform: rotate(var(--spread));
+  }
+}
+
+/* The handle strikes in time with the thump at 210 ms, leaving the imprint. */
+.spotlight[data-reaction='stamp'] {
+  --accent: #ff473e;
+  --ink: #84101f;
+  --edge: #360711;
+}
+.skull-stamp {
+  position: absolute;
+  width: 46em;
+  height: 28em;
+  top: -4em;
+  rotate: -6deg;
+  filter: drop-shadow(0 0.5em #640b1a);
+  animation: stamp-print 0.36s 0.21s both;
+}
+.stamp-handle {
+  position: absolute;
+  z-index: 1;
+  top: 12em;
+  width: 65em;
+  height: 9em;
+  border-radius: 2.2em;
+  background: linear-gradient(#ffd787, #a85421 30%, #763311 75%, #39141a);
+  box-shadow:
+    0 1em #210c14,
+    0 2em #ac0c27,
+    0 4em 3em #000b;
+  opacity: 0;
+  rotate: -6deg;
+  animation: stamp-press 0.5s ease-in both;
+}
+.stamp-handle::before,
+.stamp-handle::after {
+  content: '';
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  translate: -50%;
+  width: 13em;
+  height: 18em;
+  background: linear-gradient(90deg, #421019, #ec943c, #a54516 55%, #5a2116);
+}
+.stamp-handle::after {
+  bottom: 25em;
+  width: 27em;
+  height: 15em;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 35% 20%, #ffe8ac, #ce7121 25%, #6c2910 63%, #310c0d);
+}
+.spotlight[data-reaction='stamp'] .spot-title {
+  top: calc(50% + 3em);
+  transform: rotate(-6deg);
+  padding: 0.3em 2em;
+  border: 0.48em solid #fff0c9;
+  border-radius: 1.6em;
+  box-shadow:
+    0 0 0 0.72em #ca1529,
+    inset 0 0 0 0.45em #801326,
+    0 1.5em #560917;
+  background: linear-gradient(170deg, #f02525, #a60827);
+  animation: stamp-print 0.36s 0.21s both;
+}
+.spotlight[data-reaction='stamp'] .spot-title b {
+  font-size: 9.6em;
+  --accent: #ffd38c;
+  filter: drop-shadow(0 0.05em #710417);
+}
+@keyframes stamp-press {
+  from {
+    opacity: 1;
+    transform: translateY(-58em) scale(1.6);
+  }
+  42%,
+  51% {
+    opacity: 1;
+    transform: translateY(4em) scaleY(0.84);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-49em) scale(1.25);
+  }
+}
+@keyframes stamp-print {
+  0% {
+    opacity: 0;
+    scale: 1.15;
+  }
+  7% {
+    opacity: 1;
+    scale: 0.94;
+  }
+  25% {
+    scale: 1.08;
+  }
+  49% {
+    scale: 0.985;
+  }
+  100% {
+    scale: 1;
+  }
+}
+
+.spotlight[data-reaction='laugh'] {
+  --accent: #ffdf40;
+  --ink: #d96805;
+  --edge: #421213;
+}
+.laugh-face {
+  position: absolute;
+  width: 32em;
+  height: 28em;
+  top: -3em;
+  animation:
+    spot-pop 0.32s both,
+    laugh-rock 0.74s 0.1s ease-in-out infinite;
+}
+.laugh-mouth {
+  transform-origin: 160px 149px;
+  animation: laugh-open 0.23s ease-in-out infinite alternate;
+}
+.spotlight[data-reaction='laugh'] .spot-title b {
+  font-size: 14em;
+  background: none;
+}
+.spotlight[data-reaction='laugh'] .spot-title span {
+  display: inline-block;
+  background: linear-gradient(#fff 32%, #fff9c4 52%, var(--accent) 73%);
+  background-clip: text;
+  animation: laugh-hop 0.65s ease-in-out infinite;
+}
+@keyframes laugh-rock {
+  0%,
+  100% {
+    transform: rotate(-15deg) translateY(-1em);
+  }
+  25%,
+  75% {
+    transform: rotate(-4deg) scale(1.08, 0.92);
+  }
+  50% {
+    transform: rotate(11deg) translateY(-1.5em);
+  }
+}
+@keyframes laugh-open {
+  to {
+    transform: scale(1.04, 0.67);
+  }
+}
+@keyframes laugh-hop {
+  30% {
+    transform: translateY(-0.14em) rotate(-5deg);
+  }
+  52% {
+    transform: rotate(3deg) scaleY(0.94);
+  }
+}

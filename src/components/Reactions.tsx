@@ -1,5 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlarmClock, Drama, Flame, HandCoins, Radio, Spade, Video } from 'lucide-react';
+import {
+  AlarmClock,
+  Bomb,
+  Clover,
+  Drama,
+  Flame,
+  HandCoins,
+  Laugh,
+  LifeBuoy,
+  Radio,
+  Spade,
+  Stamp,
+  Video,
+} from 'lucide-react';
 import { reactionDelay, reactionMs, reactionNames, reactions, type Reaction } from '../utils/show';
 import type { TournamentState, Player } from '../types';
 import { seatOf } from '../utils/tables';
@@ -13,6 +26,11 @@ const icons = {
   allin: Spade,
   slow: AlarmClock,
   nice: Flame,
+  lucky: Clover,
+  tilt: Bomb,
+  river: LifeBuoy,
+  stamp: Stamp,
+  laugh: Laugh,
 };
 export function ReactionPad({ active }: { active: boolean }) {
   const [until, setUntil] = useState(0);

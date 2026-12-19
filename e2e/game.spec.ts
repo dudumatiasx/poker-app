@@ -70,9 +70,13 @@ test('mesa pública, inscrição, compra e encerramento em sessões independente
   await host.getByText('Modo TV').click();
   const tv = host.locator('dialog.tv');
   await connected;
-  await Promise.all(
-    [player, other].map((p) => p.getByRole('button', { name: 'Chama o VAR!' }).click()),
-  );
+  await expect(player.locator('.reaction-keys button')).toHaveCount(11);
+  await expect(player.getByRole('button', { name: 'Que cagada!' })).toBeEnabled();
+  await expect(player.getByRole('button', { name: 'Salvo no river!' })).toBeEnabled();
+  await expect(player.getByRole('button', { name: 'SE FUDEU, IRMÃO!' })).toBeEnabled();
+  await expect(player.getByRole('button', { name: 'KKKKKK!' })).toBeEnabled();
+  await Promise.all([player, other].map((p) => p.getByRole('button', { name: 'Tiltou!' }).click()));
+  await expect(tv.locator('.chorus .tilt-bomb')).toBeVisible();
   await expect(tv.locator('.chorus')).toContainText('×2');
   await expect(tv.locator('.chorus')).toContainText('Maria + Leo');
   await expect(player.getByText('Paga pra ver!')).toBeDisabled();
@@ -436,9 +440,12 @@ test('efeitos na TV, prévias locais e estouro da bolha com Top 3', async ({ pag
   const errors: string[] = [];
   const voices: string[] = [];
   const recordings = new Set<string>();
+  const reactionAudio = new Set<string>();
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('response', (res) => {
     if (res.ok() && /\/rebuy\d?-.*\.mp3/.test(res.url())) recordings.add(res.url());
+    const clip = res.url().match(/\/(lucky|tilt|river|stamp|laugh)-.*\.mp3/);
+    if (res.ok() && clip) reactionAudio.add(clip[1]);
   });
   page.on('request', (req) => {
     if (req.url().endsWith('/api/voice')) voices.push(req.url());
@@ -485,11 +492,17 @@ test('efeitos na TV, prévias locais e estouro da bolha com Top 3', async ({ pag
     ['Chama o VAR!', '.replay'],
     ['Tá dormindo?', '.alarm'],
     ['Que mão!', '.chorus-aces'],
+    ['Que cagada!', '.jackpot'],
+    ['Tiltou!', '.tilt-bomb'],
+    ['Salvo no river!', '.river-rescue'],
+    ['SE FUDEU, IRMÃO!', '.skull-stamp'],
+    ['KKKKKK!', '.laugh-face'],
   ]) {
     await preview(name);
     await expect(tv.locator('.chorus .spot-art ' + artwork)).toBeVisible();
     await expect(tv.locator('.chorus canvas')).toBeVisible();
   }
+  await expect.poll(() => reactionAudio.size).toBe(5);
   for (let i = 1; i <= 4; i++) {
     await preview(i + 'º rebuy');
     const scene = tv.locator('.spotlight[data-tier="' + i + '"]');

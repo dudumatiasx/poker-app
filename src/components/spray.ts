@@ -12,6 +12,11 @@ const colors = {
   var: '#56ebff',
   slow: '#8bafff',
   bluff: '#bc6aff',
+  lucky: '#ffda4a',
+  tilt: '#ff4d1c',
+  river: '#61edff',
+  stamp: '#ff3546',
+  laugh: '#ffca27',
   addon: '#ffdb48',
   freeze: '#72ceff',
 };
@@ -74,6 +79,16 @@ function aura(g: Context, kind: Spray, t: number, color: string, tier: number) {
   g.globalCompositeOperation = 'lighter';
   g.strokeStyle = color;
   g.lineCap = 'round';
+  if (kind === 'river') {
+    for (let i = 0; i < 3; i++) {
+      const wave = (t * 0.86 + i / 3) % 1;
+      g.globalAlpha = (1 - wave) * 0.8;
+      g.lineWidth = 0.5 * (1 - wave);
+      g.beginPath();
+      g.ellipse(0, 5, 18 + 38 * wave, 5 + 7 * wave, 0, 0, tau);
+      g.stroke();
+    }
+  }
   if (kind === 'var' || kind === 'slow') {
     for (let i = 0; i < 3; i++) {
       const wave = (t * 1.18 + i / 3) % 1;
@@ -115,19 +130,21 @@ function aura(g: Context, kind: Spray, t: number, color: string, tier: number) {
 export function createSpray(kind: Spray, tier: number) {
   const money = kind === 'rebuy';
   const accent = money ? ['#58ffd0', '#d2ff5a', '#ff653f', '#ffd650'][tier - 1] : colors[kind];
-  const smoke = kind === 'nice' || kind === 'bluff';
-  const drifting = kind === 'bluff' || kind === 'slow';
-  const isChip = kind === 'call' || kind === 'allin' || kind === 'addon';
+  const smoke = kind === 'nice' || kind === 'bluff' || kind === 'tilt';
+  const drifting = kind === 'bluff' || kind === 'slow' || kind === 'laugh';
+  const coin = kind === 'call' || kind === 'lucky' || money;
+  const isChip = kind === 'allin' || kind === 'addon';
   const glow = sprite((g) => light(g, accent));
   const item = sprite((g) => {
     if (drifting) {
+      const letter = { slow: 'Z', bluff: '?', laugh: 'K' }[kind];
       g.textAlign = 'center';
       g.font = 'italic bold 112px sans-serif';
       g.fillStyle = accent;
-      g.fillText(kind === 'slow' ? 'Z' : '?', 0, 43);
+      g.fillText(letter, 0, 43);
       g.fillStyle = '#fffffa';
-      g.fillText(kind === 'slow' ? 'Z' : '?', 0, 37);
-    } else if (isChip || money) token(g, kind === 'call' || money, accent);
+      g.fillText(letter, 0, 37);
+    } else if (isChip || coin) token(g, coin, accent);
   });
   const note = money ? new Image() : null;
   if (note) note.src = noteUrl;
@@ -139,7 +156,7 @@ export function createSpray(kind: Spray, tier: number) {
       rain,
       side,
       start:
-        (money ? 0.64 : 0.14) +
+        (money ? 0.64 : kind === 'lucky' ? 0.77 : 0.14) +
         (rain ? rand() * 2.7 : (Math.floor(i / 2) % 3) * 0.69 + rand() * 0.26),
       x: rain ? side * (0.09 + rand() * 0.4) : 0,
       vx: side * (22 + rand() * 61),
@@ -153,7 +170,9 @@ export function createSpray(kind: Spray, tier: number) {
   const rays = Array.from({ length: 124 }, (_, i) => ({
     angle: rand() * tau,
     speed: 0.4 + rand(),
-    at: (money ? 0.66 : 0.11) + (i < 66 ? rand() * 0.24 : rand() * (money ? 3.7 : 2.65)),
+    at:
+      (money ? 0.66 : kind === 'stamp' ? 0.21 : 0.11) +
+      (i < 66 ? rand() * 0.24 : rand() * (money ? 3.7 : 2.65)),
     lifetime: 0.58 + rand() * 0.95,
     radius: rand() * 0.4 + 0.15,
     color: i % 4 ? accent : '#fffce1',
@@ -186,7 +205,50 @@ export function createSpray(kind: Spray, tier: number) {
       g.globalAlpha = fade * 0.9;
       g.fillStyle = p.color;
       g.strokeStyle = p.color;
-      if (money && tier >= 2 && i < 38) {
+      if (kind === 'stamp' && i % 3) {
+        // A burst of ink splats that flatten against the screen.
+        const travel = 1 - (1 - Math.min(1, life * 3)) ** 3;
+        g.globalAlpha = 1 - life * life;
+        g.beginPath();
+        g.ellipse(
+          ax * (12 + 48 * p.speed * travel),
+          5 + ay * (7 + 25 * p.speed * travel),
+          p.radius * (3 + 12 * (1 - travel)),
+          p.radius * 1.65,
+          p.angle,
+          0,
+          tau,
+        );
+        g.fill();
+      } else if (kind === 'river' || (kind === 'laugh' && i % 3 === 0)) {
+        x = (i % 2 ? 1 : -1) * (13 + life * (14 + 33 * Math.abs(ax)));
+        if (kind === 'laugh') {
+          y = -2 - 38 * p.speed * life + 61 * life * life;
+          g.fillStyle = '#28cbff';
+        } else {
+          y = 4 - 99 * p.speed * life * (1 - life);
+        }
+        g.beginPath();
+        g.ellipse(x, y, p.radius * 1.4, p.radius * 2.5, Math.atan2(x, 18 - 36 * life), 0, tau);
+        g.fill();
+        g.fillStyle = '#fff';
+        g.fillRect(x - p.radius, y - p.radius, p.radius, p.radius);
+      } else if (kind === 'tilt' && i % 6 === 0) {
+        g.save();
+        g.translate(x, y);
+        g.rotate(p.angle + Math.PI / 2);
+        g.scale(p.speed, p.speed);
+        g.fillStyle = '#ffaf1d';
+        g.beginPath();
+        g.moveTo(0, -6);
+        g.lineTo(-2.4, 0.8);
+        g.lineTo(-0.4, 0.8);
+        g.lineTo(0, 6);
+        g.lineTo(2.4, -1);
+        g.lineTo(0.4, -1);
+        g.fill();
+        g.restore();
+      } else if (money && tier >= 2 && i < 38) {
         // Little curls of torn paper, caught in the first burst of air.
         g.save();
         g.translate(x, y + life * life * 20);
@@ -213,7 +275,7 @@ export function createSpray(kind: Spray, tier: number) {
       }
     }
     g.globalCompositeOperation = 'source-over';
-    if (money || drifting || isChip) {
+    if (coin || drifting || isChip) {
       for (const p of pieces) {
         const age = t - p.start;
         if (age < 0 || age > 3.8) continue;
